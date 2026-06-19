@@ -1,0 +1,58 @@
+# AgentDeck reverse proxy for `docker compose up` on an internet-facing VPS.
+# Caddy gives a login (basic auth) + automatic HTTPS when AGENTDECK_SITE is a domain.
+#   AGENTDECK_SITE   your domain (e.g. agents.example.com) -> auto-HTTPS, or ":80" for plain http
+#   AGENTDECK_USER / AGENTDECK_PASS_HASH   the dashboard login (hash set by entrypoint.sh)
+{
+	email {$AGENTDECK_EMAIL:you@example.com}
+}
+
+{$AGENTDECK_SITE::80} {
+	# every request (dashboard, APIs, terminals) is behind the login
+	basic_auth {
+		{$AGENTDECK_USER:admin} {$AGENTDECK_PASS_HASH}
+	}
+
+	root * /app/web
+
+	handle_path /api/terminal-status* {
+		reverse_proxy 127.0.0.1:3011
+	}
+	handle_path /api/tmux-buffer/* {
+		reverse_proxy 127.0.0.1:3045
+	}
+	handle_path /api/page-version* {
+		reverse_proxy 127.0.0.1:3014
+	}
+	handle_path /api/paste-image* {
+		reverse_proxy 127.0.0.1:3047
+	}
+
+	handle /terminal* {
+		reverse_proxy 127.0.0.1:3005
+	}
+	handle /terminal2* {
+		reverse_proxy 127.0.0.1:3006
+	}
+	handle /terminal3* {
+		reverse_proxy 127.0.0.1:3008
+	}
+	handle /terminal4* {
+		reverse_proxy 127.0.0.1:3009
+	}
+	handle /terminal5* {
+		reverse_proxy 127.0.0.1:3012
+	}
+	handle /terminal6* {
+		reverse_proxy 127.0.0.1:3013
+	}
+	handle /terminal7* {
+		reverse_proxy 127.0.0.1:3015
+	}
+	handle /terminal8* {
+		reverse_proxy 127.0.0.1:3016
+	}
+
+	handle {
+		file_server
+	}
+}
