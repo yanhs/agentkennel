@@ -293,7 +293,67 @@
       transition: all 0.12s;
     }
     .arch-btn:hover { color: #fca5a5; border-color: rgba(239,68,68,0.3); background: rgba(239,68,68,0.06); }
-    .arch-btn.armed { color: #fecaca; border-color: rgba(239,68,68,0.5); background: rgba(239,68,68,0.18); }
+    .arch-btn.restore { color: #86efac; border-color: rgba(34,197,94,0.3); }
+    .arch-btn.restore:hover { color: #bbf7d0; border-color: rgba(34,197,94,0.5); background: rgba(34,197,94,0.1); }
+    /* Manual order: drag rows (desktop); ▲▼ on touch screens. */
+    .card[draggable="true"] { -webkit-user-drag: element; }
+    .card.dragging { opacity: 0.4; }
+    .card.drop-before { box-shadow: inset 0 2px 0 #818cf8; }
+    .card.drop-after { box-shadow: inset 0 -2px 0 #818cf8; }
+    .mv-btn {
+      display: none;
+      flex: none;
+      width: 22px;
+      height: 18px;
+      padding: 0;
+      font: 400 0.6rem 'Inter', system-ui, sans-serif;
+      line-height: 16px;
+      color: #71717a;
+      background: transparent;
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 3px;
+      cursor: pointer;
+    }
+    html.touch .mv-btn { display: inline-block; }
+    @media (hover: none) and (pointer: coarse) { .mv-btn { display: inline-block; } }
+
+    /* Delete: archived rows only, next to Restore; red. */
+    .del-btn {
+      flex: none;
+      height: 15px;
+      padding: 0 4px;
+      font: 400 0.56rem 'Inter', system-ui, sans-serif;
+      line-height: 13px;
+      color: #f87171;
+      background: transparent;
+      border: 1px solid rgba(239,68,68,0.35);
+      border-radius: 3px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.12s;
+    }
+    .del-btn:hover { color: #fecaca; border-color: rgba(239,68,68,0.6); background: rgba(239,68,68,0.12); }
+
+    /* Archived rows (only with "Show archived" on): below the rest, greyed. */
+    .card.archived { opacity: 0.5; }
+    .card.archived:hover { opacity: 0.8; }
+    .card.archived .proj { font-style: italic; }
+    .card.first-arch { border-top: 1px dashed rgba(255,255,255,0.12); }
+
+    .arch-toggle {
+      display: block;
+      width: 100%;
+      margin: 0;
+      padding: 6px 7px;
+      background: transparent;
+      border: none;
+      color: #52525b;
+      font: 400 0.6rem 'Inter', system-ui, sans-serif;
+      text-align: left;
+      cursor: pointer;
+    }
+    .arch-toggle:hover { color: #a1a1aa; }
+    .arch-toggle.on { color: #a5b4fc; }
 
     /* ── Add buttons (inside the sidebar header, next to "Agents") ── */
     .header-add {
@@ -424,7 +484,7 @@
       .wrap iframe { position: static; inset: auto; width: 100%; height: auto; flex: 1; touch-action: manipulation; }
       .sidebar-header { padding: 4px 10px; font-size: 0.75rem; }
       /* Phone: tools and header share ONE row (the sidebar is only 15vh):
-         [＋ Новая тема][search……][📋][CPU RAM] */
+         [＋ New topic][search……][📋][CPU RAM] */
       .side-top { display: flex; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.06); flex: none; }
       .side-top .sidebar-header { order: 2; flex: none; border-bottom: none; padding: 4px 8px 4px 5px; }
       .lib-tools { order: 1; flex: 1; min-width: 0; flex-direction: row; align-items: center; border-bottom: none; padding: 4px 0 4px 8px; }
@@ -435,7 +495,7 @@
       .new-form button { width: 26px; height: 26px; font-size: 0.8rem; }
       .proj-edit { font-size: 16px; }
       /* One row per session: the card's inner rows dissolve into a single
-         flex line — [name……][code][✎][в архив][●] */
+         flex line — [name……][code][✎][Archive][●] */
       .card { display: flex; align-items: center; padding: 3px 8px; cursor: pointer; gap: 5px; }
       .card.sel { padding-left: 6px; }
       .card-top, .card-btns, .card-row2 { display: contents; }
@@ -521,17 +581,17 @@
         </div>
       </div>
       <div class="lib-tools" id="libTools">
-        <button type="button" class="new-btn" id="newBtn" title="Начать новую тему (новую переписку Claude)">＋ Новая тема</button>
+        <button type="button" class="new-btn" id="newBtn" title="Start a new terminal (a new Claude conversation)">＋ New terminal</button>
         <form class="new-form" id="newForm" hidden autocomplete="off">
-          <input class="lib-input" id="newName" type="text" maxlength="200" placeholder="Имя новой темы" autocomplete="off" autocorrect="off" spellcheck="false">
-          <button type="submit" id="newOk" title="Создать и открыть (Enter)">✓</button>
-          <button type="button" id="newCancel" title="Отмена (Esc)">✕</button>
+          <input class="lib-input" id="newName" type="text" maxlength="200" placeholder="New terminal name" autocomplete="off" autocorrect="off" spellcheck="false">
+          <button type="submit" id="newOk" title="Create and open (Enter)">✓</button>
+          <button type="button" id="newCancel" title="Cancel (Esc)">✕</button>
         </form>
-        <input class="lib-input" id="search" type="search" placeholder="Поиск: имя или код" title="Поиск по имени или по коду темы; Enter — открыть первую" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+        <input class="lib-input" id="search" type="search" placeholder="Search: name or code" title="Search by terminal name or code (archived ones too); Enter opens the first match" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
       </div>
     </div>
     <div class="lib-empty" id="libEmpty" hidden></div>
-    <div class="agent-list" id="list"></div>
+    <div class="agent-list" id="list"><button type="button" class="arch-toggle" id="showArchived" title="Show archived terminals (greyed) so you can restore them">Show archived</button></div>
   </div>
   <div class="main">
     <div class="topbar" id="topbar" style="display:none">
@@ -545,7 +605,7 @@
       <a class="btn btn-logout" id="tLogout" href="/logout" title="Log out">Logout</a>
     </div>
     <div class="wrap" id="wrap">
-      <div class="ph" id="ph">Выберите тему слева</div>
+      <div class="ph" id="ph">Pick a terminal on the left</div>
     </div>
     <div class="mob-input" id="mobInput">
       <button id="mobEsc" title="Ctrl+C">⎋</button>
@@ -583,7 +643,11 @@
     const newName = document.getElementById('newName');
     const newOk = document.getElementById('newOk');
     const libEmpty = document.getElementById('libEmpty');
-    if (_isMobile) search.placeholder = 'Поиск';   // 16px font, ~130px wide on a phone
+    const archToggle = document.getElementById('showArchived');
+    if (_isMobile) search.placeholder = 'Search';   // 16px font, ~130px wide on a phone
+    // "Show archived" is remembered per browser (storage may be unavailable)
+    let showArch = false;
+    try { showArch = localStorage.getItem('lib-show-archived') === '1'; } catch {}
     if (localStorage.getItem('stats-hidden') === 'true') document.getElementById('sysStats').classList.add('hidden');
 
     async function jpost(path, body) {
@@ -604,13 +668,28 @@
       return !q || s.name.toLocaleLowerCase().includes(q) || s.id.startsWith(q);
     }
 
+    // Archived topics are listed when "Show archived" is on, and also whenever
+    // the search box is non-empty (search covers the archive). The poll always
+    // fetches them (?archived=1), so both switch instantly from the last fetch.
+    function wantArch() { return showArch || !!norm(search.value); }
+
+    // Same rule as library.display_order: loaded first, then the rest; inside
+    // each group the manual order (pos) first, then most recently used.
+    function hasPos(s) { return typeof s.pos === 'number' && isFinite(s.pos); }
+    function byOrder(a, b) {
+      return (!!b.active - !!a.active)
+          || (hasPos(b) - hasPos(a))
+          || (hasPos(a) ? a.pos - b.pos : (b.last_used || 0) - (a.last_used || 0));
+    }
+
     function ordered() {
       const q = norm(search.value);
+      const arch = wantArch();
       return sessions
         .map((s, i) => [s, i])
-        .filter(([s]) => !s.archived && matches(s, q))
-        .sort((a, b) => (!!b[0].active - !!a[0].active)
-                     || ((b[0].last_used || 0) - (a[0].last_used || 0))
+        .filter(([s]) => (arch || !s.archived) && matches(s, q))
+        .sort((a, b) => (!!a[0].archived - !!b[0].archived)     // archived last
+                     || byOrder(a[0], b[0])
                      || (a[1] - b[1]))
         .map(([s]) => s);
     }
@@ -623,17 +702,23 @@
         <div class="card-top">
           <div class="proj"></div>
           <div class="card-btns">
-            <button type="button" class="card-btn edit" title="Переименовать">✎</button>
+            <button type="button" class="card-btn edit" title="Rename">✎</button>
             <span class="dot off"></span>
           </div>
         </div>
         <div class="card-row2">
           <span class="sid"></span>
-          <button type="button" class="arch-btn" title="Убрать тему в архив (переписка на диске сохраняется)">в архив</button>
+          <button type="button" class="mv-btn up" title="Move up" aria-label="Move up">▲</button>
+          <button type="button" class="mv-btn down" title="Move down" aria-label="Move down">▼</button>
+          <button type="button" class="arch-btn">Archive</button>
+          <button type="button" class="del-btn" hidden title="Delete this archived terminal (the transcript is moved to trash)">Delete</button>
         </div>`;
       c.querySelector('.sid').textContent = id;
       c.addEventListener('click', e => {
-        if (e.target.closest('.card-btn, .arch-btn, input')) return;
+        if (e.target.closest('.card-btn, .arch-btn, .del-btn, .mv-btn, input')) return;
+        if (Date.now() - _dragEndedAt < 300) return;     // the end of a drag is not a click
+        const s = byId(id);
+        if (s && s.archived) { _toast('Archived terminal — click Restore to open it', 3000); return; }
         pick(id);
       });
       c.querySelector('.card-btn.edit').addEventListener('click', e => {
@@ -642,24 +727,73 @@
       });
       c.querySelector('.arch-btn').addEventListener('click', e => {
         e.stopPropagation();
-        armArchive(id, e.currentTarget);
+        const s = byId(id);
+        archive(id, !(s && s.archived));      // one click: archive, or restore
+      });
+      c.querySelector('.mv-btn.up').addEventListener('click', e => { e.stopPropagation(); step(id, -1); });
+      c.querySelector('.mv-btn.down').addEventListener('click', e => { e.stopPropagation(); step(id, +1); });
+      c.draggable = true;
+      c.addEventListener('dragstart', e => {
+        if (editing) { e.preventDefault(); return; }
+        _dragId = id;
+        c.classList.add('dragging');
+        try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', id); } catch {}
+      });
+      c.addEventListener('dragover', e => {
+        if (!_dragId || _dragId === id) return;
+        e.preventDefault();
+        const after = dropAfter(c, e);
+        c.classList.toggle('drop-before', !after);
+        c.classList.toggle('drop-after', after);
+      });
+      c.addEventListener('dragleave', () => c.classList.remove('drop-before', 'drop-after'));
+      c.addEventListener('drop', e => {
+        e.preventDefault();
+        c.classList.remove('drop-before', 'drop-after');
+        const from = _dragId;
+        if (!from || from === id) return;
+        const order = ordered().map(s => s.id).filter(x => x !== from);
+        const at = order.indexOf(id);
+        if (at < 0) return;
+        order.splice(dropAfter(c, e) ? at + 1 : at, 0, from);
+        applyOrder(order);
+      });
+      c.addEventListener('dragend', () => {
+        c.classList.remove('dragging');
+        _dragId = null;
+        _dragEndedAt = Date.now();
+        for (const el of rows.values()) el.classList.remove('drop-before', 'drop-after');
+      });
+      c.querySelector('.del-btn').addEventListener('click', e => {
+        e.stopPropagation();
+        del(id);                              // one click: trash keeps the transcript
       });
       rows.set(id, c);
       return c;
     }
 
-    function fill(c, s, firstOff) {
+    function fill(c, s, firstOff, firstArch) {
       c.classList.toggle('sel', s.id === sel);
+      c.draggable = true;
       c.classList.toggle('unloaded', !s.active);
+      c.classList.toggle('archived', !!s.archived);
       c.classList.toggle('first-off', firstOff);
+      c.classList.toggle('first-arch', firstArch);
+      const ab = c.querySelector('.arch-btn');
+      ab.textContent = s.archived ? 'Restore' : 'Archive';
+      ab.classList.toggle('restore', !!s.archived);
+      c.querySelector('.del-btn').hidden = !s.archived;
+      ab.title = s.archived ? 'Restore this terminal to the list'
+                            : 'Archive this terminal (the conversation stays on disk)';
       const pe = c.querySelector('.proj');
       if (!pe.querySelector('input')) pe.textContent = s.name;
       pe.title = s.name;
       const st = !s.active ? 'off' : s.status === 'working' ? 'working' : 'idle';
       const dot = c.querySelector('.dot');
       dot.className = 'dot ' + st;
-      dot.title = st === 'off' ? 'выгружена из памяти — клик загрузит заново'
-                : st === 'working' ? 'в памяти, работает' : 'в памяти, ждёт';
+      dot.title = s.archived ? 'archived'
+                : st === 'off' ? 'unloaded — click to load'
+                : st === 'working' ? 'loaded, working' : 'loaded, idle';
     }
 
     function render() {
@@ -667,38 +801,58 @@
       const want = ordered();
       const keep = new Set(want.map(s => s.id));
       for (const [id, el] of rows) if (!keep.has(id)) { el.remove(); rows.delete(id); }
-      const anyOn = want.some(s => s.active);
-      let prev = null, seenOff = false;
+      const anyOn = want.some(s => s.active && !s.archived);
+      const anyLive = want.some(s => !s.archived);
+      let prev = null, seenOff = false, seenArch = false;
       for (const s of want) {
         const c = rows.get(s.id) || makeRow(s.id);
-        fill(c, s, anyOn && !s.active && !seenOff);
-        if (!s.active) seenOff = true;
+        fill(c, s, anyOn && !s.active && !s.archived && !seenOff,
+             anyLive && !!s.archived && !seenArch);
+        if (!s.active && !s.archived) seenOff = true;
+        if (s.archived) seenArch = true;
         const ref = prev ? prev.nextSibling : list.firstChild;
         if (c !== ref) list.insertBefore(c, ref);
         prev = c;
       }
       libEmpty.hidden = want.length > 0;
-      libEmpty.textContent = norm(search.value) ? 'Ничего не найдено'
-                                                : 'Тем пока нет — «＋ Новая тема»';
+      libEmpty.textContent = norm(search.value) ? 'No matches'
+                                                : 'No terminals yet — click “＋ New terminal”';
+      archToggle.textContent = showArch ? 'Hide archived' : 'Show archived';
+      archToggle.classList.toggle('on', showArch);
+      if (list.lastChild !== archToggle) list.appendChild(archToggle);   // always at the bottom
     }
+
+    archToggle.addEventListener('click', () => {
+      showArch = !showArch;
+      try { localStorage.setItem('lib-show-archived', showArch ? '1' : '0'); } catch {}
+      mutSeq++;                                // a poll in flight has the other view
+      render();
+      poll();
+    });
 
     function syncSel() {
       for (const [i, el] of rows) el.classList.toggle('sel', i === sel);
       if (sel) syncTop(byId(sel) || {id: sel, name: ''});
     }
 
-    search.addEventListener('input', render);
+    let _searching = false;
+    search.addEventListener('input', () => {
+      render();                               // instant, from the last poll
+      const now = !!norm(search.value);
+      if (now && !_searching) poll();         // then refresh the archive in the background
+      _searching = now;
+    });
     search.addEventListener('keydown', e => {
       if (e.key === 'Enter') {                 // Enter = open the top match
         e.preventDefault();
-        const first = ordered()[0];
+        const first = ordered().find(s => !s.archived);
         if (first) pick(first.id);
       } else if (e.key === 'Escape') {
-        search.value = ''; render();
+        search.value = ''; _searching = false; render();
       }
     });
 
-    /* ── ＋ Новая тема: ask for a name inline, create, open ── */
+    /* ── ＋ New topic: ask for a name inline, create, open ── */
     let _creating = false;
     function openNewForm() {
       libTools.classList.add('creating');
@@ -719,20 +873,20 @@
       e.preventDefault();
       if (_creating) return;
       _creating = true; newOk.disabled = true;
-      const name = newName.value.trim();       // empty → the server names it «Тема ДД.ММ ЧЧ:ММ»
+      const name = newName.value.trim();       // empty → the server names it «Terminal DD.MM HH:MM»
       try {
         const d = await jpost('/api/library/new', {name});
         const s = d && (d.session || d);
-        if (!s || !ID_RE.test(s.id)) throw new Error('сервер не вернул код темы');
+        if (!s || !ID_RE.test(s.id)) throw new Error('the server returned no terminal code');
         mutSeq++;
         if (!byId(s.id)) sessions.push(Object.assign({}, s, {name: String(s.name ?? name)}));
         closeNewForm();
-        search.value = '';
+        search.value = ''; _searching = false;
         render();
         pick(s.id);
         setTimeout(poll, 1500);                // pick up "loaded" once ttyd has started it
       } catch (err) {
-        _toast('⚠️ Новая тема: ' + String(err && err.message || err).slice(0, 80), 5000);
+        _toast('⚠️ New terminal: ' + String(err && err.message || err).slice(0, 80), 5000);
       } finally {
         _creating = false; newOk.disabled = false;
       }
@@ -750,9 +904,10 @@
       inp.className = 'proj-edit';
       inp.value = cur;
       inp.maxLength = 200;
-      inp.placeholder = 'Имя темы';
+      inp.placeholder = 'Terminal name';
       pe.textContent = '';
       pe.appendChild(inp);
+      c.draggable = false;                     // let the mouse select text in the input
       editing = id;
       inp.focus();
       inp.select();
@@ -771,7 +926,7 @@
           jpost('/api/library/rename', {id, name: val}).catch(err => {
             if (s && s.name === val) s.name = cur;
             render(); syncSel();
-            _toast('⚠️ Не переименовано: ' + String(err && err.message || err).slice(0, 60), 5000);
+            _toast('⚠️ Not renamed: ' + String(err && err.message || err).slice(0, 60), 5000);
           });
           if (id === sel) syncSel();
         }
@@ -786,34 +941,79 @@
       inp.addEventListener('click', e => e.stopPropagation());
     }
 
-    /* ── в архив: two taps (the first only arms it for 3 s) — the list has no
-       un-archive yet, so one stray tap must not make a topic vanish ── */
-    function armArchive(id, btn) {
-      if (btn.classList.contains('armed')) {
-        clearTimeout(btn._disarm);
-        archive(id);
-        return;
-      }
-      btn.classList.add('armed');
-      btn.textContent = 'точно?';
-      btn._disarm = setTimeout(() => {
-        btn.classList.remove('armed');
-        btn.textContent = 'в архив';
-      }, 3000);
-    }
-
-    async function archive(id) {
+    /* ── Archive / Restore: one click. Archived topics stay reachable via
+       "Show archived" at the bottom of the list, so no confirm step. ── */
+    async function archive(id, archived) {
       const s = byId(id);
-      if (s) s.archived = true;
+      const was = s ? !!s.archived : !archived;
+      if (s) s.archived = archived;
       mutSeq++;
       render();
       try {
-        await jpost('/api/library/archive', {id, archived: true});
-        _toast('Тема «' + (s ? s.name : id).slice(0, 40) + '» в архиве — переписка сохранена', 3000);
+        await jpost('/api/library/archive', {id, archived});
+        const nm = (s ? s.name : id).slice(0, 40);
+        _toast(archived ? 'Archived “' + nm + '” — the conversation is kept'
+                        : 'Restored “' + nm + '”', 3000);
       } catch (err) {
-        if (s) s.archived = false;
+        if (s) s.archived = was;
         render();
-        _toast('⚠️ Не в архиве: ' + String(err && err.message || err).slice(0, 60), 5000);
+        _toast('⚠️ ' + (archived ? 'Not archived: ' : 'Not restored: ')
+               + String(err && err.message || err).slice(0, 60), 5000);
+      }
+    }
+
+    /* ── Manual order: drag a row (desktop) or ▲▼ (touch). Optimistic: the
+       list moves at once, POST /api/library/reorder with the full visible
+       order; on error the old order comes back with a toast. ── */
+    let _dragId = null, _dragEndedAt = 0;
+    try { if (navigator.maxTouchPoints > 0 || 'ontouchstart' in window)
+            document.documentElement.classList.add('touch'); } catch {}
+
+    function dropAfter(c, e) {
+      const r = c.getBoundingClientRect();
+      return e.clientY > r.top + r.height / 2;
+    }
+
+    function step(id, d) {
+      const order = ordered().map(s => s.id);
+      const i = order.indexOf(id), j = i + d;
+      if (i < 0 || j < 0 || j >= order.length) return;
+      [order[i], order[j]] = [order[j], order[i]];
+      applyOrder(order);
+    }
+
+    async function applyOrder(ids) {
+      const was = new Map(sessions.map(s => [s.id, s.pos]));
+      ids.forEach((id, i) => { const s = byId(id); if (s) s.pos = i; });
+      mutSeq++;
+      render();
+      try {
+        await jpost('/api/library/reorder', {ids});
+      } catch (err) {
+        for (const s of sessions) { if (was.has(s.id)) s.pos = was.get(s.id); }
+        mutSeq++;
+        render();
+        _toast('⚠️ Not reordered: ' + String(err && err.message || err).slice(0, 60), 5000);
+      }
+    }
+
+    /* ── Delete (archived topics only): one click, no confirm — the server
+       moves the transcript to trash, so it can be recovered. ── */
+    async function del(id) {
+      const i = sessions.findIndex(s => s.id === id);
+      if (i < 0) return;
+      const s = sessions[i];
+      sessions.splice(i, 1);
+      mutSeq++;
+      render();
+      try {
+        await jpost('/api/library/delete', {id});
+        _toast('Deleted — transcript moved to trash', 3000);
+      } catch (err) {
+        if (!byId(id)) sessions.splice(Math.min(i, sessions.length), 0, s);
+        mutSeq++;
+        render();
+        _toast('⚠️ Not deleted: ' + String(err && err.message || err).slice(0, 60), 5000);
       }
     }
 
@@ -829,7 +1029,11 @@
       document.getElementById('topbar').style.display = 'flex';
       document.getElementById('tNum').textContent = id;
       syncSel();
-      const path = '/sess/?arg=' + id;
+      // a topic still running in an old numbered terminal opens there (the
+      // server refuses a second Claude on the same conversation)
+      const row = sessions.find(s => s.id === id);
+      const legacy = row && typeof row.legacy_path === 'string' && /^\/terminal\d*\/$/.test(row.legacy_path) ? row.legacy_path : null;
+      const path = legacy || ('/sess/?arg=' + id);
       document.getElementById('tOpen').href = path;
       const wrap = document.getElementById('wrap');
       const ph = document.getElementById('ph'); if (ph) ph.remove();
@@ -1268,7 +1472,8 @@
 
     function syncTop(s) {
       const el = document.getElementById('tInfo');
-      const st = !s.active ? 'выгружена' : s.status === 'working' ? 'работает' : 'ждёт';
+      const st = s.archived ? 'archived' : !s.active ? 'unloaded'
+               : s.status === 'working' ? 'working' : 'idle';
       el.innerHTML = s.name ? '<b>' + esc(s.name) + '</b> &mdash; ' + st : '';
     }
 
@@ -1296,7 +1501,8 @@
     async function poll() {
       const seq = mutSeq;
       try {
-        const r = await fetch('/api/library', {cache: 'no-store', credentials: 'same-origin'});
+        const r = await fetch('/api/library?archived=1',
+                              {cache: 'no-store', credentials: 'same-origin'});
         if (!r.ok) return;                       // 401/5xx → skip this tick, don't churn
         const d = await r.json();
         if (d && d._system) setSystem(d._system);
