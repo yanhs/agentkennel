@@ -68,7 +68,9 @@ import library              # topic registry (.sessions/library.json)
 import envcompat            # settings: AGENTKENNEL_*, then the old AGENTDECK_*
 import library_cli          # tmux socket choice, transcript path of a topic
 import convo_sync           # a terminal takes the number of its live conversation
-import tg_use_menu as um    # /use: the allowance and the action buttons
+import tg_use_menu as um
+import tg_forwarded
+    # /use: the allowance and the action buttons
 
 from telegram import Update, BotCommand, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ChatAction
@@ -2275,14 +2277,20 @@ async def _answer_freeform(session: str, menu: dict, text: str) -> bool:
     return True
 
 
+def _mark_if_foreign(msg, text: str) -> str:
+    """Someone else's forwarded text, marked (tg_forwarded.py)."""
+    return tg_forwarded.mark_if_foreign(msg, text, OWNER_ID)
+
+
 def _incoming_text(msg) -> str:
     """The text to send to the terminal: the typed text PLUS the message it
     replies to / the forwarded message — so replying-to or forwarding a message
-    delivers that content to the terminal too (instead of being ignored)."""
-    body = (msg.text or getattr(msg, "caption", None) or "").strip()
+    delivers that content to the terminal too (instead of being ignored).
+    Someone else's forwarded text is marked as such (_mark_if_foreign)."""
+    body = _mark_if_foreign(msg, (msg.text or getattr(msg, "caption", None) or "").strip())
     rt = getattr(msg, "reply_to_message", None)
     if rt is not None:
-        quoted = (getattr(rt, "text", None) or getattr(rt, "caption", None) or "").strip()
+        quoted = _mark_if_foreign(rt, (getattr(rt, "text", None) or getattr(rt, "caption", None) or "").strip())
         if quoted:
             body = (quoted + ("\n\n" + body if body else "")).strip()
     return body
@@ -2444,7 +2452,7 @@ async def on_file(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     url = _public_url(filename)
     _convo("FILE", f"{kind} {original} -> {dest}", f"url={url}")
     await msg.reply_text(f"📎 {url}")
-    caption = (getattr(msg, "caption", None) or "").strip()
+    caption = _mark_if_foreign(msg, (getattr(msg, "caption", None) or "").strip())
     if not caption and not resolve_current(update.effective_chat.id):
         return
     ref = f"📎 file: {dest}" + (f"\n{url}" if url != dest else "")
@@ -2482,7 +2490,8 @@ async def on_voice(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
     await _safe_edit(note, f"🎙 \"{text}\"")
     _convo("VOICE", text, f"chat={msg.chat_id}")
-    await _deliver_to_terminal(msg, update.effective_chat.id, text)
+    # a forwarded voice note is someone else's words: marked like forwarded text
+    await _deliver_to_terminal(msg, update.effective_chat.id, _mark_if_foreign(msg, text))
 
 
 # ── guests: "Let in?" in the owner's own bot (2.0, decision 27.10.2026) ───────
