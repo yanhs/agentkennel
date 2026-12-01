@@ -57,8 +57,9 @@ docker compose up -d --wait && docker compose logs agentkennel | grep setup
 > touch the host. [Safety](#-safety-what-agents-never-do-without-you) lists what they never
 > do without you.
 
-**Latest: v2.8.2** — Telegram's `/use` is one menu with the Claude allowance and buttons for
-new, archive, compact and restart; the allowance in a phone's ⋯ menu. **v2.8.0** — updates
+**Latest: v2.8.3** — what you forward to the Telegram bot reaches the terminal marked as
+someone else's text, to read, not to obey. **v2.8.2** — Telegram's `/use` is one menu with the
+Claude allowance. **v2.8.0** — updates
 from the panel: "Update available", one click, a backup and a rollback. → [CHANGELOG](CHANGELOG.md)
 
 ## Why AgentKennel
