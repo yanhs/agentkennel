@@ -158,9 +158,31 @@ _BLOCK_END_RE = re.compile(
 _SPINNER_CHARS = "✻✶✳✽✺✷✸✹✼❋✢❂⊹∗*·"
 
 
+# The bottom status bar ("⏵⏵ bypass permissions on · 3 background tasks · ↓ to manage",
+# "? for shortcuts"). Under it the program lists its background tasks ("● main",
+# "◯ general-purpose  waiting on 3 shells · …") — terminal chrome, not the reply
+# (owner 17.12.2026: it took a lot of room at the bottom of a Telegram message).
+_STATUS_BAR_RE = re.compile(
+    r"^⏵|bypass permissions on|\? for shortcuts|accept edits on|plan mode on|to manage$",
+    re.IGNORECASE)
+
+
+def _is_border(line):
+    s = line.strip()
+    return len(s) > 10 and set(s) <= set("─━═")
+
+
 def drop_program_notices(lines):
-    """`lines` (ANSI-stripped, indentation kept) without hook output blocks and
-    the program's update notices. A dropped block leaves one blank line."""
+    """`lines` (ANSI-stripped, indentation kept) without hook output blocks, the
+    program's update notices and anything under the bottom status bar. A dropped
+    block leaves one blank line."""
+    # the bar sits right under the input box's bottom border, so the agent's own
+    # words about "bypass permissions on" never count as one
+    bar = next((i for i in range(len(lines) - 1, 0, -1)
+                if _STATUS_BAR_RE.search(lines[i].strip())
+                and any(_is_border(l) for l in lines[max(0, i - 3):i])), None)
+    if bar is not None:
+        lines = lines[:bar + 1]
     out, in_hook = [], False
     for line in lines:
         s = line.strip()

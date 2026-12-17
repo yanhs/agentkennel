@@ -109,9 +109,9 @@ def test_is_working_false_when_idle():
 
 def test_clean_pane_strips_ansi_and_chrome():
     pane = ("\x1b[1m● Hello\x1b[22m\n"
+            "Some answer line\n"
             "─────────────────────────\n"
-            "  ⏵⏵ bypass permissions on (shift+tab to cycle)\n"
-            "Some answer line")
+            "  ⏵⏵ bypass permissions on (shift+tab to cycle)")
     out = tb.clean_pane(pane)
     assert "Hello" in out and "Some answer line" in out
     assert "bypass permissions" not in out and "─" not in out
