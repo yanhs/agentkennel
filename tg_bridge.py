@@ -70,6 +70,8 @@ import library_cli          # tmux socket choice, transcript path of a topic
 import convo_sync           # a terminal takes the number of its live conversation
 import tg_use_menu as um
 import tg_forwarded
+import tg_live               # one live reply window per terminal
+import tg_follow             # turns the agent starts by itself
     # /use: the allowance and the action buttons
 
 from telegram import Update, BotCommand, InlineKeyboardButton, InlineKeyboardMarkup
@@ -810,10 +812,10 @@ def _streams_save(d: dict) -> None:
 
 
 def _stream_register(chat_id: int, message_id: int, session: str, aid: str,
-                     user_text: str, baseline: set[str]) -> None:
+                     user_text: str, baseline: set[str], head: str = "") -> None:
     d = _streams_load()
     d[str(message_id)] = {"chat_id": chat_id, "session": session, "aid": aid,
-                          "user_text": user_text, "baseline": list(baseline)}
+                          "user_text": user_text, "baseline": list(baseline), "head": head}
     _streams_save(d)
 
 
@@ -1246,6 +1248,15 @@ def _menu_text(menu: dict, chosen: int | None = None) -> str:
     return "\n".join(lines)[:TG_EDIT_LIMIT]
 
 
+def menu_sig(menu: dict | None):
+    """What makes two on-screen questions the same one (sent once, not on every look)."""
+    return (menu["question"], tuple(menu["options"])) if menu else None
+
+
+_shown_menu: dict[str, tuple] = {}   # session -> the question last sent as buttons
+_last_final: dict[str, str] = {}     # session -> the last final reply posted
+
+
 # ── per-terminal lock ───────────────────────────────────────────────────────
 
 _locks: dict[str, asyncio.Lock] = {}
@@ -1406,14 +1417,21 @@ async def _post_final(message, text: str, aid: str) -> None:
 
 
 async def stream_live(message, session: str, path: str | None, baseline: set[str],
-                      aid: str = "", user_text: str = "", timeout: int = 7200) -> None:
+                      aid: str = "", user_text: str = "", timeout: int = 7200,
+                      head: str = "") -> None:
     """Stream the agent's reply. Live view = the live screen activity while a tool
     runs (anchored after the user's input), then the growing transcript output.
     The turn is FINISHED only when a new transcript record has a terminal
     stop_reason (end_turn/…), not 'tool_use' — so a mid-turn '🔧 Bash:' line is
     never posted as the answer. Final reply = the agent's TEXT. An AskUserQuestion
-    menu → inline buttons (a tap resumes via callback)."""
+    menu → inline buttons (a tap resumes via callback).
+    head: a turn the agent started by itself (no question to anchor the screen at) —
+    shown from the transcript instead, under this heading."""
     loop = asyncio.get_event_loop()
+
+    async def fin(text: str) -> None:
+        _last_final[session] = text
+        await _post_final(message, f"{head}\n{text}" if head and text else text, aid)
     start = loop.time()
     deadline = start + timeout
     start_deadline = start + 25
@@ -1426,28 +1444,31 @@ async def stream_live(message, session: str, path: str | None, baseline: set[str
     mid = getattr(message, "message_id", None)
     cid = getattr(message, "chat_id", None)
     if mid and cid:
-        _stream_register(cid, mid, session, aid, user_text, baseline)  # survive a bot restart
+        _stream_register(cid, mid, session, aid, user_text, baseline, head)  # survive a bot restart
     try:
         await asyncio.sleep(0.6)
         while loop.time() < deadline:
             vis = visible(session)
             working = is_working(vis)
             menu = parse_menu(vis)                 # visible screen only → no stale menu
-            _, _, done = turn_state(path, baseline)  # transcript stop_reason → turn ended?
-            mir = _screen_mirror(capture(session, lines=200), user_text)  # screen + scrollback
+            live_t, final_t, done = turn_state(path, baseline)  # stop_reason → turn ended?
+            mir = (live_t if head                  # screen + scrollback, or the transcript
+                   else _screen_mirror(capture(session, lines=200), user_text))
             if working or mir or menu:
                 reacted = True
 
             if menu:                               # agent asked → interactive buttons
                 menu = enrich_menu(menu, path, baseline)
                 log.info("OUT #%s MENU q=%r opts=%s", aid, menu["question"], [n for n, _ in menu["options"]])
-                await _safe_edit(message, _menu_text(menu), reply_markup=_menu_keyboard(aid, menu))
+                _shown_menu[session] = menu_sig(parse_menu(vis))
+                await _safe_edit(message, (f"{head}\n" if head else "") + _menu_text(menu),
+                                 reply_markup=_menu_keyboard(aid, menu))
                 return
 
             # completion: the turn ended (terminal stop_reason) and the spinner is gone
             # → freeze the final screen (question + work + 'Crunched for Ns' + answer).
             if done and not working and mir:
-                await _post_final(message, mir, aid)
+                await fin(final_t if head else mir)
                 return
             # safety net: spinner gone + screen unchanged for ~15s without a terminal
             # stop (transcript lag / no path) → finalize on the stable screen.
@@ -1456,7 +1477,7 @@ async def stream_live(message, session: str, path: str | None, baseline: set[str
                 last_mir = mir
                 if settle >= 6:
                     log.info("OUT #%s settle-finalize", aid)
-                    await _post_final(message, mir, aid)
+                    await fin((final_t or mir) if head else mir)
                     return
             else:
                 settle = 0
@@ -1473,12 +1494,13 @@ async def stream_live(message, session: str, path: str | None, baseline: set[str
             # so a long reply never trips Telegram's per-message edit limit (which
             # used to freeze the counter and then drop the final reply).
             now = loop.time()
-            shown = (mir or "⏳ …")[-(TG_EDIT_LIMIT - 4):]
+            shown = ((f"{head}\n" if head else "") + (mir or "⏳ …"))[-(TG_EDIT_LIMIT - 4):]
             if (shown != last_shown and now >= flood_until
                     and now - last_edit_t >= _live_edit_interval(now - start)):
                 try:
                     await message.edit_text(shown)
                     _convo("EDIT-OK", shown, "live")
+                    tg_live.note_shown(session, shown)
                     last_shown = shown
                     last_edit_t = now
                 except RetryAfter as e:
@@ -1493,7 +1515,9 @@ async def stream_live(message, session: str, path: str | None, baseline: set[str
             await asyncio.sleep(2.5)
 
         log.info("OUT #%s TIMEOUT", aid)
-        await _post_final(message, _screen_mirror(capture(session, lines=200), user_text) or "(no reply within the time limit)", aid)
+        await fin((turn_state(path, baseline)[1] if head
+                   else _screen_mirror(capture(session, lines=200), user_text))
+                  or "(no reply within the time limit)")
     finally:
         if mid and cid:
             _stream_done(mid)
@@ -1555,6 +1579,24 @@ async def read_view(aid, wait: bool = False, new: bool = False) -> list[str]:
     return [_reply_view(READ_UNLOADED_HEAD, last)]
 
 
+async def screen_menu(aid) -> tuple[str, InlineKeyboardMarkup] | None:
+    """A question open on the terminal's screen (an AskUserQuestion, a permission prompt)
+    as (text, buttons), else None. 03.12.2026 the owner got Claude Code's rm check as a
+    fragment of the screen and guessed /enter: every look at the screen now brings it
+    as buttons. Labels come from the transcript only when its LAST record asks it."""
+    session = await asyncio.to_thread(session_for, aid) if aid else None
+    if not session or not await asyncio.to_thread(has_session, session):
+        return None
+    menu = parse_menu(await asyncio.to_thread(visible, session))
+    if not menu:
+        return None
+    path = await asyncio.to_thread(transcript_path, aid)
+    recs = await asyncio.to_thread(_records, path)
+    m = enrich_menu(menu, path, {r["uuid"] for r in recs[:-1]})
+    _shown_menu[session] = menu_sig(menu)
+    return _menu_text(m), _menu_keyboard(aid, m)
+
+
 _background: set = set()    # running auto_read tasks (a reference keeps them alive)
 # chat id → (picked id, monotonic start, task) of the chat's latest re-read
 _auto_reads: dict[int, tuple[str, float, asyncio.Task]] = {}
@@ -1585,6 +1627,13 @@ async def auto_read(send, aid: str, chat_id: int, new: bool = False) -> None:
             _convo("SEND-FAIL", f"{type(e).__name__}: {e}", f"auto-read {aid}")
             return
         _convo("AUTO-READ", part, f"{aid}")
+    sm = await screen_menu(aid)
+    if sm and await asyncio.to_thread(get_current, chat_id) == aid:
+        try:
+            await send(sm[0], reply_markup=sm[1])
+            _convo("AUTO-READ", sm[0], f"{aid} menu")
+        except TelegramError as e:
+            _convo("SEND-FAIL", f"{type(e).__name__}: {e}", f"auto-read menu {aid}")
 
 
 def _after_pick(chat_id: int, send, aid, new: bool = False) -> None:
@@ -1613,8 +1662,8 @@ def _after_pick(chat_id: int, send, aid, new: bool = False) -> None:
 
 
 def _chat_sender(bot, chat_id: int):
-    async def send(text: str):
-        return await bot.send_message(chat_id, text)
+    async def send(text: str, reply_markup=None):
+        return await bot.send_message(chat_id, text, reply_markup=reply_markup)
     return send
 
 
@@ -2046,6 +2095,7 @@ async def on_menu_select_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         for _ in range(abs(delta)):
             send_key(session, key)
             await asyncio.sleep(0.15)
+        tg_live.mark_typing(session)          # the follower leaves this reply to us
         send_key(session, "Enter")
         try:
             await q.edit_message_text(_menu_text(menu, chosen=target), reply_markup=None)
@@ -2056,8 +2106,9 @@ async def on_menu_select_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             if not parse_menu(visible(session)):
                 break
         msg = await ctx.bot.send_message(q.message.chat_id, f"➡️ {target_label(aid)}: …")
-        await stream_live(msg, session, path, baseline, aid=aid,
-                          user_text="answered Claude's questions")
+        ut = "answered Claude's questions"
+        await tg_live.run(session, msg, baseline, ut,
+                          stream_live(msg, session, path, baseline, aid=aid, user_text=ut))
 
 
 async def on_menu_chat_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -2078,6 +2129,7 @@ async def on_menu_chat_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     async with lock_for(session):
         baseline = baseline_uuids(path)      # the agent's reply to the decline = anything new
         log.info("CHAT-DECLINE #%s (Escape)", aid)
+        tg_live.mark_typing(session)
         send_key(session, "Escape")          # cancel the picker → agent gets a decline
         try:
             await q.edit_message_text("💬 Question dismissed — type and let's talk.", reply_markup=None)
@@ -2088,8 +2140,9 @@ async def on_menu_chat_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             if not parse_menu(visible(session)):
                 break
         msg = await ctx.bot.send_message(q.message.chat_id, f"➡️ {target_label(aid)}: …")
-        await stream_live(msg, session, path, baseline, aid=aid,
-                          user_text="declined the question to chat")
+        ut = "declined the question to chat"
+        await tg_live.run(session, msg, baseline, ut,
+                          stream_live(msg, session, path, baseline, aid=aid, user_text=ut))
 
 
 async def cmd_read(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -2098,6 +2151,9 @@ async def cmd_read(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     cur = resolve_current(update.effective_chat.id)
     for part in await read_view(cur):
         await update.message.reply_text(part)
+    sm = await screen_menu(cur)
+    if sm:
+        await update.message.reply_text(sm[0], reply_markup=sm[1])
 
 
 async def cmd_esc(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -2407,15 +2463,24 @@ async def _deliver_to_terminal(reply_to, chat_id: int, text: str) -> None:
             baseline = baseline_uuids(path)
             if not await _answer_freeform(session, menu, text):
                 m = enrich_menu(menu, path, baseline)   # no free-text option → show buttons
+                _shown_menu[session] = menu_sig(menu)
                 await _safe_edit(placeholder, _menu_text(m), reply_markup=_menu_keyboard(cur, m))
                 return
             log.info("MENU on #%s -> free-text answer %r", cur, text[:40])
             ut = "answered Claude's questions"
         else:
             baseline = baseline_uuids(path)  # capture BEFORE send (under the lock)
+            tg_live.mark_typing(session)
             await asyncio.to_thread(send_text, session, text)
             ut = text
-    await stream_live(placeholder, session, path, baseline, aid=cur, user_text=ut)
+    # 03.12.2026: a reply already streaming for this terminal (the message joined its turn)
+    # → one window: the old one says "continued below", this one covers the whole turn
+    prev = await tg_live.take_over(session, _safe_edit)
+    if prev is not None:
+        baseline = prev.baseline
+        ut = prev.user_text or ut
+    await tg_live.run(session, placeholder, baseline, ut,
+                      stream_live(placeholder, session, path, baseline, aid=cur, user_text=ut))
 
 
 async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -2569,6 +2634,78 @@ BOT_COMMANDS = [
 ]
 
 
+# ── following the chat's terminal between replies ──────────────────────────
+
+FOLLOW_EVERY = 5.0                    # s between looks
+FOLLOWED = "🔔 {label} continues:"
+_follow_mem: dict[int, tg_follow.Mem] = {}
+
+
+def _chats() -> list[int]:
+    return [int(k) for k in load_state() if re.fullmatch(r"-?\d+", str(k))]
+
+
+async def follow_turn(bot, chat_id: int, aid: str, session: str, path, baseline: set) -> None:
+    """Post a turn the agent started by itself, live, like a reply."""
+    head = FOLLOWED.format(label=await asyncio.to_thread(target_label, aid))
+    msg = await bot.send_message(chat_id, f"{head}\n…")
+    _convo("FOLLOW", head, f"chat={chat_id} {aid}")
+    await tg_live.run(session, msg, baseline, "",
+                      stream_live(msg, session, path, baseline, aid=aid, head=head))
+
+
+async def _follow_tick(bot, chat_id: int) -> None:
+    """One look at the chat's terminal: a new turn nobody streams -> post it; a question
+    on the screen nobody showed -> buttons. Another terminal picked -> its follow stops."""
+    aid = await asyncio.to_thread(get_current, chat_id)
+    mem = _follow_mem.setdefault(chat_id, tg_follow.Mem())
+    if mem.aid is not None and aid != mem.aid:
+        old = await asyncio.to_thread(session_for, mem.aid)
+        e = tg_live.running(old) if old else None
+        if e is not None and not e.user_text:      # a followed turn of the old terminal
+            await tg_live.take_over(old, _safe_edit)
+    if not aid:
+        return
+    session = await asyncio.to_thread(session_for, aid)
+    if not session or not await asyncio.to_thread(has_session, session):
+        mem.aid = aid
+        return
+    path = await asyncio.to_thread(transcript_path, aid)
+    recs = await asyncio.to_thread(_records, path)
+    busy = tg_live.busy(session)
+    base = tg_follow.step(mem, aid, busy, [(r["uuid"], r["text"]) for r in recs],
+                          _last_final.get(session, ""), time.monotonic())
+    if base is not None:
+        tg_live.mark_typing(session)               # busy until the stream registers
+        task = asyncio.get_running_loop().create_task(
+            follow_turn(bot, chat_id, aid, session, path, base))
+        _background.add(task)
+        task.add_done_callback(_background_done)
+        return
+    if busy:
+        return
+    menu = parse_menu(await asyncio.to_thread(visible, session))
+    sig = menu_sig(menu)
+    if sig is None:
+        _shown_menu.pop(session, None)
+    elif sig != _shown_menu.get(session):
+        sm = await screen_menu(aid)
+        if sm:
+            label = await asyncio.to_thread(target_label, aid)
+            await bot.send_message(chat_id, f"🔔 {label}\n{sm[0]}", reply_markup=sm[1])
+            _convo("FOLLOW-MENU", sm[0], f"chat={chat_id} {aid}")
+
+
+async def follow_loop(bot) -> None:
+    while True:
+        for chat_id in await asyncio.to_thread(_chats):
+            try:
+                await _follow_tick(bot, chat_id)
+            except Exception as ex:               # one bad look must not stop following
+                log.warning("follow %s: %r", chat_id, ex)
+        await asyncio.sleep(FOLLOW_EVERY)
+
+
 async def _post_init(app: Application) -> None:
     await app.bot.set_my_commands(BOT_COMMANDS)
     # resume any streams that were mid-flight when we last stopped (a restart
@@ -2576,14 +2713,17 @@ async def _post_init(app: Application) -> None:
     for mid, e in list(_streams_load().items()):
         try:
             msg = _ResumableMsg(app.bot, e["chat_id"], int(mid))
-            asyncio.create_task(stream_live(msg, e["session"], transcript_path(e["aid"]),
-                                            set(e.get("baseline") or []), aid=e["aid"],
-                                            user_text=e.get("user_text", "")))
+            base = set(e.get("baseline") or [])
+            asyncio.create_task(tg_live.run(
+                e["session"], msg, base, e.get("user_text", ""),
+                stream_live(msg, e["session"], transcript_path(e["aid"]), base, aid=e["aid"],
+                            user_text=e.get("user_text", ""), head=e.get("head", ""))))
             log.info("RESUME stream msg=%s #%s", mid, e["aid"])
         except Exception as ex:
             log.warning("resume failed for %s: %s", mid, ex)
     _streams_save({})  # the running tasks re-register themselves
     asyncio.create_task(invites_loop(app))   # guests' requests to join (if set up here)
+    asyncio.create_task(follow_loop(app.bot))  # turns the agent starts by itself
 
 
 def build_app() -> Application:
