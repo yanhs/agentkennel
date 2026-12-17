@@ -656,7 +656,7 @@ function render(s) {
       const left = arch.total - arch.loaded;
       let an = sec.querySelector('.group-body > .arch-now');
       if (list.some(r => r.t.status === 'done' && !arch.byId.has(r.t.id)) && open && visible) {
-        if (!an) { an = document.createElement('button'); an.type = 'button'; an.className = 'arch-now in-group'; an.textContent = 'Move every done task to the archive now'; sec.querySelector('.group-body').prepend(an); }
+        if (!an) { an = document.createElement('button'); an.type = 'button'; an.className = 'arch-now in-group'; an.textContent = 'Move all done tasks to the archive'; an.title = 'Nothing is deleted: they stay under Archive and in search'; sec.querySelector('.group-body').prepend(an); }
       } else if (an) an.remove();
       if (archLeft && open && rest <= 0 && visible) {
         if (!am) { am = document.createElement('button'); am.type = 'button'; am.className = 'more arch-more'; sec.querySelector('.group-body').appendChild(am); }
@@ -680,7 +680,6 @@ function render(s) {
   $('#summary').innerHTML =
     `<span><b>${all.active}</b> active</span>` + (all.blocked ? `<span><b>${all.blocked}</b> blocked</span>` : '') +
     `<span><b>${all.done}</b> done</span>` + (arch.total ? `<span><b>${arch.total}</b> archived</span>` : '') +
-    (all.done ? `<button type="button" class="arch-now" title="Move every done task to the archive now (nothing is deleted)">Archive done</button>` : '') +
     (upd != null ? `<span>Updated ${tm(upd, '', 'Board updated')}</span>` : '');
 }
 

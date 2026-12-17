@@ -86,7 +86,8 @@ def test_search_finds_an_archived_task_without_opening_the_archive(page):
 
 def test_archive_done_moves_the_fresh_done_tasks_off_the_board(page, board):
     page.on("dialog", lambda d: d.accept())
-    page.click(".arch-now")
+    page.click('section.group[data-group="done"] .group-head')
+    page.click("section.group[data-group=done] .arch-now")
     page.wait_for_function("document.querySelector('#summary').innerText.includes('62 archived')")
     state = json.loads(board.state_path.read_text())
     assert sorted(x["id"] for x in state["tasks"]) == ["open-1", "open-2"]
@@ -122,3 +123,8 @@ def test_the_archive_has_its_own_button_next_to_done_that_works_on_a_phone(brows
 def test_the_done_section_offers_to_archive_its_tasks(page):
     page.click('section.group[data-group="done"] .group-head')
     assert page.locator("section.group[data-group=done] .arch-now").is_visible()
+
+
+def test_the_header_has_no_archive_button(page):
+    """17.12.2026 the owner: "Archive done" in the header was unclear; it lives in Done."""
+    assert page.locator("#summary .arch-now").count() == 0
