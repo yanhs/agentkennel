@@ -160,3 +160,40 @@ def test_screen_mirror_has_no_notices():        # the live view and the final re
 
 def test_screen_tail_has_no_notices():
     _none_of(HOOK_WORDS, tb._screen_tail(HOOK_SCREEN, "", n=40))
+
+
+# --- the list of background tasks under the status bar ---------------------
+# 17.12.2026 the owner: the list under the terminal ("● main", "◯ general-purpose
+# waiting on 3 shells · …") took a lot of room at the bottom of a Telegram message.
+TASKS_SCREEN = """\
+● The demo account now opens for any carousel business.
+  Checked on dev: the cabinet shows the right sections.
+
+✻ Worked for 2m 51s
+────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on · 27 background tasks · ↓ to manage
+  ● main
+  ◯ general-purpose  waiting on 3 shells · Rewrite Monthly plan card copy · since 9:22 AM
+  ◯ general-purpose  waiting on 7 shells · Gallery + full-screen design viewer · since 9:50 AM"""
+TASK_WORDS = ("general-purpose", "waiting on", "since 9:22", "main", "background tasks")
+
+
+def test_the_background_task_list_stays_in_the_terminal():
+    for text in (tb.clean_pane(TASKS_SCREEN),
+                 tb._screen_mirror("❯ demo\n" + TASKS_SCREEN, "demo")):
+        _none_of(TASK_WORDS, text)
+        assert "The demo account now opens for any carousel business." in text
+        assert "Checked on dev" in text
+
+
+def test_without_a_status_bar_nothing_is_cut():
+    """A question menu replaces the status bar: its options are the bottom lines."""
+    lines = ["● Do you want to proceed?", "❯ 1. Yes", "  2. No, and tell Claude what to do"]
+    assert ss.drop_program_notices(lines) == lines
+
+
+def test_the_agent_talking_about_the_status_bar_cuts_nothing():
+    lines = ["● With bypass permissions on, the guard still runs.", "  The rest of the reply."]
+    assert ss.drop_program_notices(lines) == lines
