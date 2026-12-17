@@ -698,6 +698,8 @@ def test_on_text_releases_lock_before_streaming(monkeypatch, tmp_path):
 
     async def fake_stream(message, s, path, baseline, aid, user_text):
         seen["locked_during_stream"] = tb.lock_for(session).locked()
+        # 03.12.2026: one live window per terminal (two showed the same thing)
+        seen["live_streams"] = [k for k, e in tb.tg_live._live.items() if not e.task.done()]
     monkeypatch.setattr(tb, "stream_live", fake_stream)
 
     class Placeholder:
@@ -717,6 +719,8 @@ def test_on_text_releases_lock_before_streaming(monkeypatch, tmp_path):
     asyncio.run(tb.on_text(Upd(), None))
     assert seen["locked_during_send"] is True      # held while keys are sent
     assert seen["locked_during_stream"] is False   # released before streaming
+    assert seen["live_streams"] == [session]       # exactly one live stream for the terminal
+    assert tb.tg_live.running(session) is None     # and it is forgotten once it ends
 
 
 # --- file storage: name sanitization + public URL ---------------------------

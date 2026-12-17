@@ -111,6 +111,10 @@ def is_junk(line):
     """Return True if line is UI chrome, not meaningful content."""
     if not line:
         return True
+    # The highlighted option of a question ("❯ 1. Yes") is content, not the input box:
+    # 03.12.2026 a permission prompt reached Telegram as "Do you want to proceed? / 2. No"
+    if re.match(r'^\s*❯\s*\d+\.\s+\S', line):
+        return False
     # Pure box-drawing / whitespace
     if re.match(r'^[\s─━═╭╮╰╯│┃┌┐└┘├┤┬┴┼╱╲░▒▓▘▝▖▗▀▄█▌▐]+$', line):
         return True
