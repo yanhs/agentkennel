@@ -10,11 +10,16 @@ Run: TASKS_PORT=9308 python3 server.py   (proxied by nginx at /tasks/)
 import gzip
 import json
 import os
+import sys
 import time
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 BASE = Path(__file__).resolve().parent
+sys.path.insert(0, str(BASE))
+import archive  # noqa: E402
 # Same env var as tracker.py so the CLI and the server share one state file. The
 # entrypoint points this at the persistent volume so the board survives a recreate.
 STATE = Path(os.getenv("TRACKER_STATE", str(BASE / "state.json")))
@@ -23,11 +28,27 @@ PORT = int(os.getenv("TASKS_PORT", "9308"))
 
 
 def state_text():
-    """state.json as one compact line."""
+    """state.json as one compact line, with "archived": how many done tasks wait in the archive."""
     try:
-        return json.dumps(json.loads(STATE.read_text()), separators=(",", ":"))
+        s = json.loads(STATE.read_text())
     except Exception:
         return '{"tasks":[]}'
+    s["archived"] = archived_count()
+    return json.dumps(s, separators=(",", ":"))
+
+
+_count = {"stamp": None, "n": 0}
+
+
+def archived_count():
+    try:
+        st = archive.archive_path(STATE).stat()
+        stamp = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return 0
+    if _count["stamp"] != stamp:
+        _count["n"], _count["stamp"] = len(archive.load_archive(STATE)), stamp
+    return _count["n"]
 
 
 def state_stamp():
@@ -75,6 +96,16 @@ class H(BaseHTTPRequestHandler):
                 self._send(200, state_gzip(), "application/json", {"Content-Encoding": "gzip"})
             else:
                 self._send(200, state_text(), "application/json")
+        elif path == "/archive.json":
+            qs = parse_qs(urlsplit(self.path).query)
+            num = lambda k, d: int(qs[k][0]) if qs.get(k, [""])[0].isdigit() else d  # noqa: E731
+            body = json.dumps(archive.page(STATE, num("offset", 0), min(num("limit", 50), 200),
+                                           (qs.get("q") or [""])[0]), separators=(",", ":"))
+            if "gzip" in (self.headers.get("Accept-Encoding") or ""):
+                self._send(200, gzip.compress(body.encode(), 6), "application/json",
+                           {"Content-Encoding": "gzip"})
+            else:
+                self._send(200, body, "application/json")
         elif path == "/healthz":
             self._send(200, "ok", "text/plain")
         elif path == "/events":
@@ -101,6 +132,24 @@ class H(BaseHTTPRequestHandler):
                 return
         else:
             self._send(404, "not found", "text/plain")
+
+    def do_POST(self):
+        """POST /archive-done: every done task to the archive now (the board's button)."""
+        if (self.path.split("?", 1)[0].rstrip("/")) != "/archive-done":
+            return self._send(404, "not found", "text/plain")
+        origin, host = self.headers.get("Origin") or "", self.headers.get("Host") or ""
+        if not origin or urlsplit(origin).netloc != host:      # a page on another site
+            return self._send(403, "forbidden", "text/plain")
+        with archive.locked(STATE):
+            try:
+                s = json.loads(STATE.read_text())
+            except FileNotFoundError:
+                s = {"tasks": []}
+            n = archive.move_done(STATE, s, 0)
+            if n:
+                s["updated"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+                archive.write_json(STATE, s)
+        self._send(200, json.dumps({"archived": n}), "application/json")
 
     def log_message(self, *a):
         pass
