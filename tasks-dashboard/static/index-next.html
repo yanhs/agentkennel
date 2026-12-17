@@ -262,6 +262,9 @@
   .more { display: block; margin: 8px auto 0; border: 1px solid var(--line); background: var(--surface); border-radius: 6px;
     padding: 5px 14px; color: var(--text-2); cursor: pointer; font-size: 12px; box-shadow: var(--shadow); }
   .more:hover { color: var(--text); background: var(--hover); }
+  .arch-now { border: 1px solid var(--line); background: var(--surface); color: var(--text-2); border-radius: 6px;
+    font: inherit; font-size: 12px; padding: 1px 8px; cursor: pointer; }
+  .arch-now:hover { color: var(--text); background: var(--hover); }
   .empty { text-align: center; color: var(--text-3); padding: 48px 16px; }
   .empty b { color: var(--text-2); font-weight: 550; }
   footer { color: var(--text-3); font-size: 11.5px; text-align: center; padding: 0 0 28px; }
@@ -620,7 +623,9 @@ function render(s) {
     const sec = document.querySelector(`section.group[data-group="${g.key}"]`);
     ensureGroupShell(sec, g);
     const list = by[g.key];
-    const visible = (ui.status === 'all' || ui.status === g.key) && list.length > 0;
+    // Done stays on screen while the archive has more, even with every done task archived
+    const archLeft = g.key === 'done' && !ui.toks.length && arch.total > arch.loaded;
+    const visible = (ui.status === 'all' || ui.status === g.key) && (list.length > 0 || archLeft);
     sec.hidden = !visible;
     const head = sec.querySelector('.group-head');
     const open = isOpen(g.key);
@@ -638,12 +643,20 @@ function render(s) {
     });
     while (ol.children.length > want.length) ol.lastElementChild.remove();
     shown += want.length;
-    let more = sec.querySelector('button.more');
+    let more = sec.querySelector('button.more:not(.arch-more)');
     const rest = visible && open ? list.length - want.length : 0;
     if (rest > 0) {
       if (!more) { more = document.createElement('button'); more.type = 'button'; more.className = 'more'; sec.querySelector('.group-body').appendChild(more); }
       more.textContent = `Show ${Math.min(PAGE, rest)} more (${rest} hidden)`;
     } else if (more) more.remove();
+    if (g.key === 'done') {
+      let am = sec.querySelector('button.arch-more');
+      const left = arch.total - arch.loaded;
+      if (archLeft && open && rest <= 0 && visible) {
+        if (!am) { am = document.createElement('button'); am.type = 'button'; am.className = 'more arch-more'; sec.querySelector('.group-body').appendChild(am); }
+        am.textContent = `Show archive: ${Math.min(PAGE, left)} more of ${left} older done tasks`;
+      } else if (am) am.remove();
+    }
   }
   for (const id of rowCache.keys()) if (!used.has(id)) rowCache.delete(id);
 
@@ -660,7 +673,9 @@ function render(s) {
   const upd = state && ms(state.updated);
   $('#summary').innerHTML =
     `<span><b>${all.active}</b> active</span>` + (all.blocked ? `<span><b>${all.blocked}</b> blocked</span>` : '') +
-    `<span><b>${all.done}</b> done</span>` + (upd != null ? `<span>Updated ${tm(upd, '', 'Board updated')}</span>` : '');
+    `<span><b>${all.done}</b> done</span>` + (arch.total ? `<span><b>${arch.total}</b> archived</span>` : '') +
+    (all.done ? `<button type="button" class="arch-now" title="Move every done task to the archive now (nothing is deleted)">Archive done</button>` : '') +
+    (upd != null ? `<span>Updated ${tm(upd, '', 'Board updated')}</span>` : '');
 }
 
 function fillAgents() {
@@ -675,13 +690,43 @@ function fillAgents() {
 }
 
 // ---------- data in ----------
+// 17.12.2026: done tasks move to an archive after 7 days (the board was 2 MB, 1041 of 1086 done).
+// The page asks for it: 50 at a time under Done, and with every search.
+const arch = { byId: new Map(), loaded: 0, total: 0, busy: false, q: '' };
+function merged(s) {
+  const tasks = (s && Array.isArray(s.tasks)) ? s.tasks : [];
+  const on = new Set(tasks.map(t => t.id));
+  return { ...s, tasks: tasks.concat([...arch.byId.values()].filter(t => !on.has(t.id))) };
+}
+function rebuild() { rows = prep(merged(state)); fillAgents(); render(); }
+function archFetch(qs, then) {
+  fetch('archive.json?' + qs, { cache: 'no-store' }).then(r => r.json())
+    .then(p => { (p.tasks || []).forEach(t => arch.byId.set(t.id, t)); then(p); rebuild(); }).catch(() => {});
+}
+function archMore() {
+  if (arch.busy) return;
+  arch.busy = true;
+  // the next 50 are shown too, not hidden behind "Show more"
+  archFetch('offset=' + arch.loaded + '&limit=' + PAGE, p => {
+    const n = (p.tasks || []).length;
+    arch.loaded += n; ui.limit.done = Math.max(ui.limit.done, rows.filter(r => r.group === 'done').length + n);
+    arch.busy = false;
+  });
+  setTimeout(() => { arch.busy = false; }, 10000);
+}
+let archTimer = 0;
+function archSearch() {
+  clearTimeout(archTimer);
+  const q = ui.toks.join(' ');
+  if (!q || q === arch.q) return;
+  archTimer = setTimeout(() => { arch.q = q; archFetch('limit=200&q=' + encodeURIComponent(q), () => {}); }, 300);
+}
 function ingest(raw) {
   if (raw === lastRaw) return;
   let s; try { s = JSON.parse(raw); } catch (_) { return; }
   lastRaw = raw;
-  state = s; rows = prep(s);
-  fillAgents();
-  render();
+  state = s; arch.total = +s.archived || 0;
+  rebuild();
 }
 function setLive(ok) {
   const el = $('#live');
@@ -712,7 +757,7 @@ q.value = ui.q;
 $('#search-box').classList.toggle('has', !!ui.q);
 $('#sort').value = ui.sort;
 function onQuery() {
-  ui.q = q.value; setToks();
+  ui.q = q.value; setToks(); archSearch();
   if (!ui.toks.length) ui.closedWhileFiltering = {};
   $('#search-box').classList.toggle('has', !!ui.q);
   syncURL(); render();
@@ -757,6 +802,7 @@ $('#board').addEventListener('click', e => {
     openTerminal(sess.dataset.sess);
     return;                                  // not a row toggle
   }
+  if (e.target.closest('button.arch-more')) { archMore(); return; }
   const more = e.target.closest('button.more');
   if (more) { const g = more.closest('section.group').dataset.group; ui.limit[g] += PAGE; render(); return; }
   const row = e.target.closest('.task-row');
@@ -772,6 +818,11 @@ setInterval(() => {
   document.querySelectorAll('time[data-ts]').forEach(el => { el.textContent = rel(+el.dataset.ts); });
 }, 30000);
 
+$('#summary').addEventListener('click', e => {
+  if (!e.target.closest('.arch-now')) return;
+  if (!confirm('Move every done task to the archive? Nothing is deleted: "Show archive" and search still find them.')) return;
+  fetch('archive-done', { method: 'POST' }).then(() => load()).catch(() => {});
+});
 window.__board = { render: s => render(s), get state() { return state; } };
 load();
 connect();

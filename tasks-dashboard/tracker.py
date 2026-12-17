@@ -8,6 +8,7 @@ shared dashboard.
   tracker.py set <task_id> <item_index> <todo|active|done|blocked> [--note "..."]
   tracker.py set-task <task_id> <active|done|paused>
   tracker.py rm-task <task_id>
+  tracker.py archive-done [--days N]   # done tasks to the archive now (default: all of them)
   tracker.py seed <file.json>     # replace the whole state from a JSON file
   tracker.py show
 """
@@ -16,9 +17,11 @@ import json
 import os
 import re
 import sys
-import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import archive  # noqa: E402
 
 STATE = Path(os.getenv("TRACKER_STATE", str(Path(__file__).resolve().parent / "state.json")))
 ITEM_STATUSES = ["todo", "active", "done", "blocked"]
@@ -37,12 +40,7 @@ def load():
 
 def save(s):
     s["updated"] = now()
-    fd, tmp = tempfile.mkstemp(dir=str(STATE.parent), suffix=".tmp")
-    with os.fdopen(fd, "w") as f:
-        json.dump(s, f, indent=2, ensure_ascii=False)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, STATE)
+    archive.write_json(STATE, s)
 
 
 def session_code():
@@ -59,8 +57,18 @@ def stamp(t, take_over=False):
         t["session"] = code
 
 
+BACK = set()          # ids brought back from the archive (or removed) by this command
+
+
 def find(s, tid):
-    return next((t for t in s["tasks"] if t["id"] == tid), None)
+    """The task on the board, or brought back from the archive (a command touched it)."""
+    t = next((t for t in s["tasks"] if t["id"] == tid), None)
+    if t is None:
+        t = archive.peek(STATE, tid)
+        if t is not None:
+            s["tasks"].append(t)
+            BACK.add(tid)
+    return t
 
 
 def main():
@@ -96,13 +104,23 @@ def main():
     p = sub.add_parser("rm-task")
     p.add_argument("task_id")
 
+    p = sub.add_parser("archive-done")
+    p.add_argument("--days", type=float, default=0)
+
     p = sub.add_parser("seed")
     p.add_argument("file")
 
     sub.add_parser("show")
 
     a = ap.parse_args()
-    s = load()
+    if a.cmd == "show":
+        print(json.dumps(load(), indent=2, ensure_ascii=False))
+        return
+    with archive.locked(STATE):
+        run(a, load())
+
+
+def run(a, s):
 
     if a.cmd == "add-task":
         t = find(s, a.id)
@@ -150,15 +168,19 @@ def main():
 
     elif a.cmd == "rm-task":
         s["tasks"] = [t for t in s["tasks"] if t["id"] != a.task_id]
+        BACK.add(a.task_id)
+
+    elif a.cmd == "archive-done":
+        print(f"archived {archive.move_done(STATE, s, a.days)}")
 
     elif a.cmd == "seed":
         s = json.loads(Path(a.file).read_text())
 
-    elif a.cmd == "show":
-        print(json.dumps(s, indent=2, ensure_ascii=False))
-        return
-
+    if a.cmd != "seed":
+        archive.move_done(STATE, s)        # archive first: a crash here leaves a copy, not a loss
     save(s)
+    on_board = {t["id"] for t in s["tasks"]}     # (one moved straight back stays archived)
+    archive.drop(STATE, BACK if a.cmd == "rm-task" else BACK & on_board)
 
 
 if __name__ == "__main__":
