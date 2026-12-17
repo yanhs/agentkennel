@@ -99,3 +99,26 @@ def test_with_every_done_task_archived_the_done_section_still_offers_the_archive
     assert sec.is_visible()
     sec.locator(".group-head").click()
     assert page.locator("button.arch-more").is_visible()
+
+
+def test_the_archive_has_its_own_button_next_to_done_that_works_on_a_phone(browser, board):  # noqa: F811
+    """17.12.2026 the owner: "I don't see where to look at the archive" - "Show archive" sat
+    inside the collapsed Done section and the header count is hidden on a phone."""
+    for width in (1280, 390):
+        ctx = browser.new_context(viewport={"width": width, "height": 800})
+        pg = ctx.new_page()
+        pg.goto(board.url)
+        pg.wait_for_selector(".task")
+        btn = pg.locator('#status-filter [data-status="archive"]')
+        assert btn.is_visible() and btn.locator(".n").inner_text() == "60"
+        btn.click()
+        pg.wait_for_selector('.task[data-id="arch-000"]')
+        assert pg.locator('.task[data-id="arch-000"]').is_visible()
+        assert btn.get_attribute("aria-pressed") == "true"
+        assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        ctx.close()
+
+
+def test_the_done_section_offers_to_archive_its_tasks(page):
+    page.click('section.group[data-group="done"] .group-head')
+    assert page.locator("section.group[data-group=done] .arch-now").is_visible()

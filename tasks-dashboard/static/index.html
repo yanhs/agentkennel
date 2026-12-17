@@ -160,7 +160,7 @@
   .sess-chip button:hover { background: var(--surface-2); color: var(--text); }
   .status-filter { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; background: var(--surface);
     box-shadow: var(--shadow); overflow: hidden; flex-wrap: wrap; }
-  .status-filter button { border: 0; background: none; height: 30px; padding: 0 10px; cursor: pointer; color: var(--text-2);
+  .status-filter button { border: 0; background: none; height: 30px; padding: 0 8px; cursor: pointer; color: var(--text-2);
     display: inline-flex; align-items: center; gap: 6px; border-right: 1px solid var(--line-2); white-space: nowrap; }
   .status-filter button:last-child { border-right: 0; }
   .status-filter button:hover { background: var(--hover); color: var(--text); }
@@ -171,7 +171,7 @@
 
   .sel { display: inline-flex; align-items: center; gap: 6px; color: var(--text-3); font-size: 12px; min-width: 0; }
   .sel select { height: 32px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text);
-    padding: 0 26px 0 9px; box-shadow: var(--shadow); max-width: 170px; min-width: 0; cursor: pointer; appearance: none;
+    padding: 0 26px 0 9px; box-shadow: var(--shadow); max-width: 150px; min-width: 0; cursor: pointer; appearance: none;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23889' stroke-width='1.5'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
     background-repeat: no-repeat; background-position: right 9px center; }
   .sel select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
@@ -265,6 +265,7 @@
   .arch-now { border: 1px solid var(--line); background: var(--surface); color: var(--text-2); border-radius: 6px;
     font: inherit; font-size: 12px; padding: 1px 8px; cursor: pointer; }
   .arch-now:hover { color: var(--text); background: var(--hover); }
+  .arch-now.in-group { display: block; margin: 4px 0 8px auto; }
   .empty { text-align: center; color: var(--text-3); padding: 48px 16px; }
   .empty b { color: var(--text-2); font-weight: 550; }
   footer { color: var(--text-3); font-size: 11.5px; text-align: center; padding: 0 0 28px; }
@@ -316,6 +317,7 @@
         <button type="button" data-status="blocked" aria-pressed="false">Blocked <span class="n">0</span></button>
         <button type="button" data-status="pending" aria-pressed="false">Pending <span class="n">0</span></button>
         <button type="button" data-status="done" aria-pressed="false">Done <span class="n">0</span></button>
+        <button type="button" data-status="archive" aria-pressed="false" title="Done tasks moved out of the board after 7 days">Archive <span class="n">0</span></button>
       </div>
       <label class="sel">Agent <select id="agent"><option value="">All agents</option></select></label>
       <label class="sel">Sort <select id="sort">
@@ -607,14 +609,14 @@ function render(s) {
   const by = { active: [], blocked: [], pending: [], done: [] };
   inFacet.forEach(r => by[r.group].push(r));
   const cmp = sorter();
-  const counts = { all: inFacet.length };
+  const counts = { all: inFacet.length, archive: arch.total };
   GROUPS.forEach(g => { by[g.key].sort(cmp); counts[g.key] = by[g.key].length; });
 
   document.querySelectorAll('#status-filter button').forEach(b => {
     const st = b.dataset.status, n = b.querySelector('.n');
     n.textContent = counts[st] || 0;
     n.classList.toggle('zero', !counts[st]);
-    b.setAttribute('aria-pressed', String(st === ui.status));
+    b.setAttribute('aria-pressed', String(st === 'archive' ? !!ui.archOpen : st === ui.status && !ui.archOpen));
   });
 
   const used = new Set();
@@ -652,6 +654,10 @@ function render(s) {
     if (g.key === 'done') {
       let am = sec.querySelector('button.arch-more');
       const left = arch.total - arch.loaded;
+      let an = sec.querySelector('.group-body > .arch-now');
+      if (list.some(r => r.t.status === 'done' && !arch.byId.has(r.t.id)) && open && visible) {
+        if (!an) { an = document.createElement('button'); an.type = 'button'; an.className = 'arch-now in-group'; an.textContent = 'Move every done task to the archive now'; sec.querySelector('.group-body').prepend(an); }
+      } else if (an) an.remove();
       if (archLeft && open && rest <= 0 && visible) {
         if (!am) { am = document.createElement('button'); am.type = 'button'; am.className = 'more arch-more'; sec.querySelector('.group-body').appendChild(am); }
         am.textContent = `Show archive: ${Math.min(PAGE, left)} more of ${left} older done tasks`;
@@ -778,8 +784,11 @@ document.addEventListener('keydown', e => {
 });
 $('#status-filter').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  ui.status = b.dataset.status; ui.closedWhileFiltering = {};
+  ui.archOpen = b.dataset.status === 'archive';
+  ui.status = ui.archOpen ? 'done' : b.dataset.status; ui.closedWhileFiltering = {};
+  if (ui.archOpen && !arch.loaded && arch.total) archMore();
   syncURL(); render();
+  if (ui.archOpen) document.querySelector('section.group[data-group="done"]').scrollIntoView({ block: 'start' });
 });
 $('#agent').addEventListener('change', e => { ui.agent = e.target.value; syncURL(); render(); });
 $('#sort').addEventListener('change', e => {
@@ -818,7 +827,7 @@ setInterval(() => {
   document.querySelectorAll('time[data-ts]').forEach(el => { el.textContent = rel(+el.dataset.ts); });
 }, 30000);
 
-$('#summary').addEventListener('click', e => {
+document.addEventListener('click', e => {
   if (!e.target.closest('.arch-now')) return;
   if (!confirm('Move every done task to the archive? Nothing is deleted: "Show archive" and search still find them.')) return;
   fetch('archive-done', { method: 'POST' }).then(() => load()).catch(() => {});
