@@ -314,8 +314,8 @@
       <div class="status-filter" id="status-filter" role="group" aria-label="Filter by status">
         <button type="button" data-status="all" aria-pressed="true">All <span class="n">0</span></button>
         <button type="button" data-status="active" aria-pressed="false">Active <span class="n">0</span></button>
-        <button type="button" data-status="blocked" aria-pressed="false">Blocked <span class="n">0</span></button>
         <button type="button" data-status="pending" aria-pressed="false">Pending <span class="n">0</span></button>
+        <button type="button" data-status="blocked" aria-pressed="false">Blocked <span class="n">0</span></button>
         <button type="button" data-status="done" aria-pressed="false">Done <span class="n">0</span></button>
         <button type="button" data-status="archive" aria-pressed="false" title="Done tasks moved out of the board after 7 days">Archive <span class="n">0</span></button>
       </div>
@@ -331,8 +331,8 @@
 
 <main class="wrap" id="board">
   <section class="group" data-group="active"></section>
-  <section class="group" data-group="blocked"></section>
   <section class="group" data-group="pending"></section>
+  <section class="group" data-group="blocked"></section>
   <section class="group" data-group="done"></section>
   <p class="empty" id="empty" hidden></p>
 </main>
@@ -343,8 +343,8 @@
 'use strict';
 const GROUPS = [
   { key: 'active',  label: 'Active',  hint: '' },
-  { key: 'blocked', label: 'Blocked', hint: '' },
   { key: 'pending', label: 'Pending', hint: 'paused or waiting' },
+  { key: 'blocked', label: 'Blocked', hint: '' },
   { key: 'done',    label: 'Done',    hint: '' },
 ];
 const PAGE = 50;
