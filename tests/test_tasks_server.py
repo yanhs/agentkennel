@@ -45,3 +45,61 @@ def test_server_defaults_next_to_module(monkeypatch):
     srv = _load_server()
     assert srv.STATE.name == "state.json"
     assert "tasks-dashboard" in str(srv.STATE)   # host behaviour unchanged
+
+
+# 17.12.2026: the owner opened the board and it stayed empty. The state had grown to 1085 tasks
+# (2 MB); the page fetched it plain AND got it again, whole, as the first live update - his
+# browser never finished either. Now the file goes gzipped and the live channel only says "changed".
+import gzip
+import threading
+import time
+import urllib.request
+
+
+@pytest.fixture
+def board(tmp_path, monkeypatch):
+    sp = tmp_path / "state.json"
+    tasks = [{"id": f"t{i}", "title": "a task about something " * 3, "items": []} for i in range(2000)]
+    sp.write_text(json.dumps({"title": "T", "tasks": tasks}))
+    monkeypatch.setenv("TRACKER_STATE", str(sp))
+    srv = _load_server().make_server(0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield sp, f"http://127.0.0.1:{srv.server_address[1]}"
+    srv.shutdown()
+
+
+def test_the_board_data_goes_gzipped_to_a_browser_that_takes_it(board):
+    sp, url = board
+    r = urllib.request.urlopen(urllib.request.Request(url + "/state.json",
+                                                      headers={"Accept-Encoding": "gzip, br"}))
+    body = r.read()
+    assert r.headers["Content-Encoding"] == "gzip"
+    assert len(body) < sp.stat().st_size / 5
+    assert json.loads(gzip.decompress(body))["tasks"][0]["id"] == "t0"
+
+
+def test_a_client_without_gzip_still_gets_plain_json(board):
+    _, url = board
+    body = urllib.request.urlopen(url + "/state.json").read()
+    assert len(json.loads(body)["tasks"]) == 2000
+
+
+def _events(url, n, out):
+    r = urllib.request.urlopen(url + "/events", timeout=10)
+    while len(out) < n:
+        line = r.readline().decode()
+        if line.startswith("data: "):
+            out.append(line[6:].strip())
+    r.close()
+
+
+def test_the_live_channel_says_changed_instead_of_sending_the_whole_board(board):
+    sp, url = board
+    got = []
+    t = threading.Thread(target=_events, args=(url, 2, got), daemon=True)
+    t.start()
+    time.sleep(1.5)
+    sp.write_text(json.dumps({"title": "T", "tasks": [{"id": "new", "title": "x", "items": []}]}))
+    t.join(10)
+    assert len(got) == 2 and got[0] != got[1]
+    assert all(len(m) < 100 and not m.startswith("{") for m in got)

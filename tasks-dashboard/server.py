@@ -7,6 +7,7 @@ state instantly, so one dashboard shows every agent's progress at once.
 
 Run: TASKS_PORT=9308 python3 server.py   (proxied by nginx at /tasks/)
 """
+import gzip
 import json
 import os
 import time
@@ -22,18 +23,41 @@ PORT = int(os.getenv("TASKS_PORT", "9308"))
 
 
 def state_text():
-    """state.json as one compact line (safe for SSE 'data:' framing)."""
+    """state.json as one compact line."""
     try:
         return json.dumps(json.loads(STATE.read_text()), separators=(",", ":"))
     except Exception:
         return '{"tasks":[]}'
 
 
+def state_stamp():
+    """Short, changes whenever state.json does (the live channel sends this, not the board)."""
+    try:
+        st = STATE.stat()
+        return f"{st.st_mtime_ns}-{st.st_size}"
+    except OSError:
+        return "none"
+
+
+# 17.12.2026: 1085 tasks = 2 MB. The page loaded it plain and got it again, whole, as the first
+# live update; the owner's browser finished neither and the board stayed empty. Gzip cuts it ~10x.
+_gz = {"stamp": None, "body": b""}
+
+
+def state_gzip():
+    stamp = state_stamp()
+    if _gz["stamp"] != stamp:
+        _gz["body"], _gz["stamp"] = gzip.compress(state_text().encode(), 6), stamp
+    return _gz["body"]
+
+
 class H(BaseHTTPRequestHandler):
-    def _send(self, code, body, ctype):
+    def _send(self, code, body, ctype, extra=None):
         b = body.encode() if isinstance(body, str) else body
         self.send_response(code)
         self.send_header("Content-Type", ctype)
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
         self.send_header("Content-Length", str(len(b)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
@@ -47,7 +71,10 @@ class H(BaseHTTPRequestHandler):
             except FileNotFoundError:
                 self._send(404, "no index", "text/plain")
         elif path == "/state.json":
-            self._send(200, state_text(), "application/json")
+            if "gzip" in (self.headers.get("Accept-Encoding") or ""):
+                self._send(200, state_gzip(), "application/json", {"Content-Encoding": "gzip"})
+            else:
+                self._send(200, state_text(), "application/json")
         elif path == "/healthz":
             self._send(200, "ok", "text/plain")
         elif path == "/events":
@@ -59,7 +86,7 @@ class H(BaseHTTPRequestHandler):
             last, ticks = None, 0
             try:
                 while True:
-                    cur = state_text()
+                    cur = state_stamp()             # the page fetches state.json on a new one
                     if cur != last:
                         self.wfile.write(("data: " + cur + "\n\n").encode())
                         self.wfile.flush()
@@ -79,6 +106,12 @@ class H(BaseHTTPRequestHandler):
         pass
 
 
+def make_server(port=PORT):
+    s = ThreadingHTTPServer(("127.0.0.1", port), H)
+    s.daemon_threads = True
+    return s
+
+
 if __name__ == "__main__":
     print(f"[tracker] serving on 127.0.0.1:{PORT}", flush=True)
-    ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()
+    make_server().serve_forever()

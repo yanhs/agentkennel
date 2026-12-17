@@ -689,13 +689,20 @@ function setLive(ok) {
   $('#live-text').textContent = ok ? 'Live' : 'Reconnecting';
   el.title = ok ? 'Receiving live updates' : 'Connection lost, retrying';
 }
+// 17.12.2026: the board is 2 MB; the live channel now says only "changed" and the page fetches the
+// (gzipped) file once, one fetch at a time - a burst of changes while one runs ends in one more fetch.
+let loading = false, again = false;
 function load() {
-  fetch('state.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(ingest).catch(() => {});
+  if (loading) { again = true; return; }
+  loading = true;
+  fetch('state.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(ingest).catch(() => {})
+    .finally(() => { loading = false; if (again) { again = false; load(); } });
 }
 function connect() {
   let es; try { es = new EventSource('events'); } catch (_) { return; }
   es.onopen = () => setLive(true);
-  es.onmessage = e => { setLive(true); ingest(e.data); };
+  // an older server sends the whole board here; a newer one a short stamp
+  es.onmessage = e => { setLive(true); if (e.data.charAt(0) === '{') ingest(e.data); else load(); };
   es.onerror = () => { setLive(false); load(); };
 }
 
