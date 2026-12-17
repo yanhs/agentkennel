@@ -4,16 +4,23 @@ An example set of standing rules for Claude Code agents that work on a server ar
 clock. Copy what fits into your own `~/.claude/CLAUDE.md` or a project's `CLAUDE.md` —
 Claude Code reads those files when a session starts; it does not read this one.
 
-AgentKennel already writes a short version of the safety, test-first and links rules into
+AgentKennel already writes a short version of the safety, testing, dev-first and links rules into
 the `~/.claude/CLAUDE.md` it creates for its agents (see the README's Safety section).
 This file is the longer, editable form.
 
 ## Working style
 
-- **Test first.** Write a test that fails for the right reason, then the code that makes it
-  pass, then run the whole suite. Show the result before saying "done". A bug fix starts
-  with a test that reproduces the bug. If a change breaks an existing test, fix the change,
-  not the test.
+- **Test where tests catch bugs.** A bug fix starts with a test that reproduces the bug.
+  Money, sign-in and access to other people's data, outgoing mail, the database and the core
+  flows get a failing test first, then the code. Guard the look with shared checks over the
+  whole site (nothing overlaps, nothing scrolls sideways, text fits in every language, one
+  header on every page), not a test per request. Don't write tests that only remember a
+  decision (menu order, exact wording, pixel positions). Show the result before saying
+  "done"; if a change breaks a real test, fix the change, not the test.
+- **Dev first, checks after.** Where there is a dev copy, an asked-for change is on it in a
+  minute or two: make a small change yourself, commit it, push, say so. The affected tests run
+  after the merge, in the background and in parallel; red is fixed by the next commit. The
+  full test set is the gate before live, never before dev.
 - **Run it for real.** Every task includes actually running the code, not just reading it.
   "Should work" is not a result.
 - **Try it small first.** Before a big or destructive run, try a short run on a slice of the
