@@ -327,6 +327,32 @@ def test_spend_column_lines_up(page):
     assert len(xs) == 2 and len(set(xs)) == 1, xs
 
 
+BUTTON_LEFTS = """() => [...document.querySelectorAll('#guests .guest-main .svc-btns button')].map(b => {
+  const act = b.dataset.act || 'slot';
+  const col = {stop: 'power', start: 'power', claude: 'who', limit: 'who', open: 'open', slot: 'open'}[act] || act;
+  const r = b.getBoundingClientRect();
+  return [col, Math.round(r.left), Math.round(r.right)]; })"""
+
+
+def assert_button_columns(pg):
+    """17.12.2026 the owner: Start/Stop did not stand in one column, because one guest had Open
+    and the others did not. Every kind of button starts and ends at one x on every row."""
+    cols = {}
+    for col, left, right in pg.evaluate(BUTTON_LEFTS):
+        cols.setdefault(col, set()).add((left, right))
+    assert cols and not {k: v for k, v in cols.items() if len(v) != 1}, {k: v for k, v in cols.items() if len(v) != 1}
+
+
+def test_buttons_stand_in_columns(page):
+    guest_rows(page)
+    assert_button_columns(page)
+
+
+def test_buttons_stand_in_columns_with_the_claude_button(cpage):
+    guest_rows(cpage)
+    assert_button_columns(cpage)
+
+
 def guest_page(route):
     route.fulfill(status=200, content_type="text/html", body="<title>masha</title><p>guest dashboard</p>")
 

@@ -256,6 +256,11 @@
       gap: 12px; padding: 6px 2px;
     }
     .guest-main .svc-btns { justify-content: flex-end; }
+    /* the buttons stand in columns on every row (owner, 17.12.2026): a guest without Open keeps
+       its place empty, and the two-word slots (Start/Stop, Claude/Limit) have one width */
+    .guest-main .svc-btns .gslot { visibility: hidden; }
+    .guest-main .svc-btns button[data-act="stop"], .guest-main .svc-btns button[data-act="start"] { min-width: 66px; }
+    .guest-main .svc-btns button[data-act="claude"], .guest-main .svc-btns button[data-act="limit"] { min-width: 64px; }
     .guest-id { min-width: 0; display: flex; align-items: baseline; gap: 10px; }
     .guest-name { font-family: var(--mono); font-size: 12px; font-weight: 500; white-space: nowrap; }
     .guest-id a, .guest-id .gnote { font-size: 11.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -1205,7 +1210,7 @@
   // Start/Stop first, with a light (owner, 17.12.2026: "it looks as if Web turns the guest on and off")
   function gButtons(g) {
     return [g.enabled && g.state === 'running' ? ['stop', 'Stop'] : ['start', 'Start'],
-      ...(g.url && g.state === 'running' ? [['open', 'Open']] : []),
+      g.url && g.state === 'running' ? ['open', 'Open'] : ['', 'Open'],     // '' = an empty slot, so columns line up
       ['web', 'Web'], ['rules', 'Rules'], g.claude ? ['claude', 'Claude'] : ['limit', 'Limit'], ['remove', 'Remove']];
   }
   function gRow(name) {
@@ -1274,6 +1279,7 @@
       box.replaceChildren(...want.map(([act, label]) => {
         const b = el('button', null, label);
         b.type = 'button';
+        if (!act) { b.className = 'gslot'; b.tabIndex = -1; b.setAttribute('aria-hidden', 'true'); return b; }
         b.dataset.act = act;
         b.title = { open: `Open ${g.name}'s dashboard signed in as you, the owner — no password needed; theirs stays as it is`,
                     limit: `Change ${g.name}'s weekly token limit (the 5 hours get a seventh)`, stop: `${g.name}'s sandbox is running. Click to stop it (files stay)`,
