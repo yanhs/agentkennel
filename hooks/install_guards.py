@@ -113,7 +113,9 @@ SAFETY_MD = """\
 # Test before code. 28.10.2026 the owner asked why his agents write tests first: his own
 # CLAUDE.md says "TDD always", AgentKennel's agents were never told. Now they are.
 TDD_MARK = "<!-- agentkennel-tdd -->"
-TDD_MD = """\
+# v2.0.2-v2.8.3 wrote this one. 09.12.2026 the owner narrowed it: 44 tests broke on one menu
+# reorder and found no bug, while shared checks of the look caught real ones.
+OLD_TDD_MD = """\
 {mark}
 ## Test first
 Every code change starts with a test that fails for the right reason, then the code
@@ -121,6 +123,30 @@ that makes it pass, then the whole test suite, and the result is shown before yo
 "done". A bug fix starts with a test that reproduces the bug. If your change breaks an
 existing test, fix the change, not the test. Skip only for docs, config values and
 one-off commands.
+"""
+TDD_MD = """\
+{mark}
+## Tests: what to test
+Every change is checked before "done": run the affected tests, look at screenshots of
+anything visible, show the result. Test first (a failing test, then the code) for a bug -
+a test that reproduces it - and for what must never break: money, sign-in and access to
+other people's data, outgoing mail and messages, the database, the core flows.
+Guard the look with shared checks over the whole site (nothing overlaps or scrolls
+sideways, text fits in every language, one header on every page), not a test per request.
+No tests that only remember a decision (menu order, exact wording, pixel positions): make
+the change, run the shared checks, look. A real test breaks: fix the change, not the test.
+"""
+# 09.12.2026 the owner: "I said do it, and I wait an hour" - the change first, checks after.
+DEV_MARK = "<!-- agentkennel-dev-first -->"
+DEV_MD = """\
+{mark}
+## Dev first, checks after
+Where there is a dev copy, an asked-for change is on it in a minute or two. A small one (a
+word, a line, an order, one component): make it yourself, commit those files by name, push,
+say it is on dev - no helper agent, no test cycle first. A big one (new screens, a data
+model): a helper may work in its own copy and merges when it builds and looks right. The
+affected tests run after, in the background and in parallel; red is fixed by the next
+commit. The full test set is the gate before live, never before dev.
 """
 # Links. The person reads replies in Telegram or a terminal, and both glue the next
 # character to an address - "(https://x.y/z)." stops opening. What the owner asked for
@@ -182,8 +208,9 @@ No copies of a file under two names; before changing a large file, move the part
 # Blocks that go into AgentKennel's own CLAUDE.md (new, or written by it earlier), once.
 # Keeping only a block's mark line opts out of it: the block is not added back.
 OWN_BLOCKS = ((ENV_MARK, ENV_MD), (SAFETY_MARK, SAFETY_MD), (TDD_MARK, TDD_MD),
-              (LINKS_MARK, LINKS_MD), (WEB_MARK, WEB_MD), (FILES_MARK, FILES_MD))
-REPLACED_BLOCKS += ((WEB_MARK, OLD_WEB_MD, WEB_MD),)
+              (DEV_MARK, DEV_MD), (LINKS_MARK, LINKS_MD), (WEB_MARK, WEB_MD),
+              (FILES_MARK, FILES_MD))
+REPLACED_BLOCKS += ((WEB_MARK, OLD_WEB_MD, WEB_MD), (TDD_MARK, OLD_TDD_MD, TDD_MD))
 
 
 def has_mark(text: str, mark: str) -> bool:

@@ -25,8 +25,9 @@ INSTALL = os.path.join(REPO, "hooks", "install_guards.py")
 HOOKS = os.path.join(REPO, "hooks")
 EXAMPLE = os.path.join(HOOKS, "settings.example.json")
 # the default CLAUDE.md stays short enough to be read whole (70 until the web rule, 31.10;
-# 80 until the small-files rule the owner asked for everywhere, 20.11)
-MAX_MD_LINES = 90
+# 80 until the small-files rule the owner asked for everywhere, 20.11; 90 until "dev first,
+# checks after" and the narrower test rule, 09.12)
+MAX_MD_LINES = 100
 
 
 def run(tmp_path, *args, env=None):
@@ -295,10 +296,11 @@ def test_a_new_claude_md_tells_the_agents_to_test_first(tmp_path):
     text = md.read_text()
     assert text.count(TDD_MARK) == 1
     tdd = " ".join(text.split(TDD_MARK, 1)[1].split())
-    for words in ("## Test first", "a test that fails for the right reason",
-                  "the whole test suite", 'before you say "done"',
-                  "reproduces the bug", "fix the change, not the test",
-                  "Skip only for docs, config values and one-off commands"):
+    # 09.12.2026 the owner narrowed it: test first for bugs and what must never break, shared
+    # checks for the look, no tests that only remember a decision
+    for words in ("## Tests: what to test", 'before "done"', "reproduces it", "money",
+                  "sign-in", "shared checks", "only remember a decision",
+                  "fix the change, not the test"):
         assert words in tdd, words
     assert text.isascii() and len(text.splitlines()) < MAX_MD_LINES
     for mark in (SAFETY_MARK, "<!-- agentkennel-environment -->", "<!-- agentkennel-services -->"):
@@ -334,7 +336,7 @@ def test_keeping_only_the_mark_line_opts_out_of_test_first(tmp_path):
     rest = tail.split("<!--", 1)
     md.write_text(head + TDD_MARK + "\n" + ("<!--" + rest[1] if len(rest) > 1 else ""))
     run(tmp_path, "--claude-md", str(md))
-    assert "## Test first" not in md.read_text() and TDD_MARK in md.read_text()
+    assert "## Tests: what to test" not in md.read_text() and TDD_MARK in md.read_text()
 
 
 def test_remove_never_touches_claude_md(tmp_path):
@@ -636,9 +638,11 @@ def test_old_marks_count_as_present_and_no_block_is_added_twice(tmp_path, header
         r = run(tmp_path, "--claude-md", str(md), "--services-dir", "/work/.services")
         assert r.returncode == 0, r.stderr
     after = md.read_text()
-    # only the blocks that came after the rename are added (the web rule, 31.10), once
-    assert after.startswith(before) and after[len(before):].startswith("<!-- agentkennel-web -->")
-    assert after.count("<!-- agentkennel-web -->") == 1
+    # only the blocks that came after the rename are added (web 31.10, dev-first 09.12), once
+    added = after[len(before):]
+    assert after.startswith(before) and added.startswith("<!-- agentkennel-")
+    for m in ("<!-- agentkennel-web -->", "<!-- agentkennel-dev-first -->"):
+        assert after.count(m) == 1, m
     assert not any(m in after for m in NEW_MARKS)
 
 
@@ -737,3 +741,62 @@ def test_agents_split_code_into_small_files(tmp_path):
     assert text.isascii() and len(text.splitlines()) < MAX_MD_LINES
     run(tmp_path, "--claude-md", str(md), "--services-dir", "/work/.services")
     assert md.read_text().count(FILES_MARK) == 1          # added once, not on every run
+
+
+OLD_TDD_BLOCK = """{mark}
+## Test first
+Every code change starts with a test that fails for the right reason, then the code
+that makes it pass, then the whole test suite, and the result is shown before you say
+"done". A bug fix starts with a test that reproduces the bug. If your change breaks an
+existing test, fix the change, not the test. Skip only for docs, config values and
+one-off commands.
+"""
+
+
+@pytest.mark.parametrize("mark", [TDD_MARK, "<!-- agentdeck-tdd -->"])
+def test_an_upgrade_replaces_the_old_test_first_block(tmp_path, mark):
+    """v2.0.2-v2.8.3 wrote "Test first" for every change; the owner's 09.12 rule replaces it,
+    in files AgentKennel wrote and nobody edited."""
+    md = tmp_path / "CLAUDE.md"
+    md.write_text("# Working rules (AgentKennel)\n\n" + OLD_TDD_BLOCK.format(mark=mark) + "\n## Mine\nkeep\n")
+    for _ in range(2):
+        run(tmp_path, "--claude-md", str(md), "--services-dir", "/work/.services")
+    text = md.read_text()
+    assert "## Tests: what to test" in text and "## Test first" not in text
+    assert text.count(mark) == 1 and "## Mine\nkeep\n" in text
+
+
+def test_an_edited_test_first_block_is_left_alone(tmp_path):
+    md = tmp_path / "CLAUDE.md"
+    md.write_text("# Working rules (AgentKennel)\n\n" + TDD_MARK + "\n## Test first\nmy own words\n")
+    run(tmp_path, "--claude-md", str(md))
+    assert "my own words" in md.read_text() and "## Tests: what to test" not in md.read_text()
+
+
+DEV_MARK = "<!-- agentkennel-dev-first -->"
+
+
+def test_the_agents_are_told_dev_first_checks_after(tmp_path):
+    """09.12.2026 the owner: a change asked for is on dev in a minute, tests after the merge,
+    the full set only before live."""
+    md = tmp_path / "CLAUDE.md"
+    run(tmp_path, "--claude-md", str(md), "--services-dir", "/work/.services")
+    text = md.read_text()
+    assert text.count(DEV_MARK) == 1
+    dev = " ".join(text.split(DEV_MARK, 1)[1].split("<!--", 1)[0].split())
+    for words in ("## Dev first, checks after", "a minute or two", "no test cycle first",
+                  "run after", "gate before live, never before dev"):
+        assert words in dev, words
+    assert text.isascii() and len(text.splitlines()) < MAX_MD_LINES
+
+
+def test_an_older_claude_md_gets_dev_first_once_and_a_persons_own_gets_none(tmp_path):
+    md = tmp_path / "CLAUDE.md"
+    md.write_text("# Working rules (AgentKennel)\n\n" + TDD_MARK + "\n## Test first\nmine\n")
+    for _ in range(2):
+        run(tmp_path, "--claude-md", str(md), "--services-dir", "/work/.services")
+    assert md.read_text().count(DEV_MARK) == 1
+    own = tmp_path / "own.md"
+    own.write_text("my own rules\n")
+    run(tmp_path, "--claude-md", str(own), "--services-dir", "/work/.services")
+    assert DEV_MARK not in own.read_text()

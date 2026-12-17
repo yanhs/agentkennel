@@ -224,7 +224,8 @@ repo, close every terminal with one careless `pkill`, mail a client. AgentKennel
 agents the rules, and holds the worst of them in code.
 
 **The rules** live in the `~/.claude/CLAUDE.md` AgentKennel writes for its agents (blocks
-marked `<!-- agentkennel-safety -->`, `<!-- agentkennel-tdd -->`, `<!-- agentkennel-links -->`;
+marked `<!-- agentkennel-safety -->`, `<!-- agentkennel-tdd -->`, `<!-- agentkennel-dev-first -->`,
+`<!-- agentkennel-links -->`;
 delete a block and keep its mark line to opt out):
 
 - No secrets or personal data (keys, tokens, passwords, IPs, phone numbers, user ids) in a
@@ -233,7 +234,11 @@ delete a block and keep its mark line to opt out):
 - Ask first before deleting what it didn't create, force-pushing, dropping data or sending
   anything to people. A yes covers that one action only.
 - A job that runs later (a timer, cron) reports its result, success and failure alike.
-- Test first: a code change starts with a failing test, a bug fix with one that reproduces it.
+- Tests where they catch bugs: a bug fix starts with a test that reproduces it, and money,
+  sign-in, outgoing mail, the database and core flows are tested first; the look is guarded by
+  shared checks over the whole site, not by tests that remember the menu order or wording.
+- Dev first, checks after: an asked-for change is on dev in a minute or two; the affected tests
+  run after it, the full set only before live.
 - Nothing is glued to a link (a space after it, no brackets), so chat apps don't break it.
 
 **The guards** are Claude Code hooks that run before every shell command. Each blocks with
