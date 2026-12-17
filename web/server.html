@@ -250,9 +250,9 @@
     #gOff { color: var(--faint); font-size: 12px; line-height: 1.55; padding: 2px 2px 4px; max-width: 760px; }
     .guest + .guest { border-top: 1px solid var(--row-line); }
     .guest-main {
-      /* the buttons' column fits the longest set (Open Web Rules Claude Stop Remove), so the
+      /* the buttons' column fits the longest set (Stop Open Web Rules Claude Remove), so the
          spend column lines up on every row whatever buttons a guest has */
-      display: grid; grid-template-columns: 10px minmax(0, 1fr) 190px minmax(400px, auto);   /* 400: the widest button set incl. the Rules dot */ align-items: center;
+      display: grid; grid-template-columns: 10px minmax(0, 1fr) 190px minmax(416px, auto);   /* 416: the widest button set incl. the Rules and Stop dots */ align-items: center;
       gap: 12px; padding: 6px 2px;
     }
     .guest-main .svc-btns { justify-content: flex-end; }
@@ -275,6 +275,15 @@
     .svc-btns button[data-act="web"][aria-pressed="true"]::before, .gform button.gsw[aria-pressed="true"]::before {
       background: radial-gradient(circle at 14.5px 5.5px, var(--bg) 3.5px, transparent 4px), var(--green);
     }
+    /* the sandbox's own light on Start/Stop (owner, 17.12.2026): green = running, grey ring = off,
+       amber = starting or stopping */
+    .guest-main .svc-btns button[data-act="stop"]::before, .guest-main .svc-btns button[data-act="start"]::before {
+      content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; vertical-align: 0;
+      border-radius: 50%; box-sizing: border-box; border: 1.5px solid var(--off);
+    }
+    .guest-main .svc-btns button[data-act="stop"]::before { border-color: var(--green); background: var(--green); }
+    .guest-main .svc-btns button[data-act="start"][data-busy]::before,
+    .guest-main .svc-btns button[data-act="stop"][data-busy]::before { border-color: var(--amber); background: var(--amber); }
     /* Rules at a glance (owner, 17.11.2026): amber with a dot while the guest is restricted */
     /* every Rules button carries the dot, so rows line up: hollow grey = no rules, amber = restricted */
     .svc-btns button[data-act="rules"]::before {
@@ -410,7 +419,7 @@
       .guest-main .dot { grid-area: dot; }
       .guest-id { grid-area: id; flex-direction: column; gap: 1px; }
       .gspend { grid-area: spend; }
-      .guest-main .svc-btns { grid-area: btns; justify-content: flex-start; }
+      .guest-main .svc-btns { grid-area: btns; justify-content: flex-start; flex-wrap: wrap; min-width: 0; }
       .gjob, .glimit { padding-left: 20px; }
       .gform { margin-left: 0; }
       .gform .grsub, .gwarn { margin-left: 0; }
@@ -1193,9 +1202,11 @@
       `Allowed: ${yes.join('; ') || 'nothing beyond reading'}`,
       `Not allowed: ${no.join('; ') || '—'}`].join('\n');
   }
+  // Start/Stop first, with a light (owner, 17.12.2026: "it looks as if Web turns the guest on and off")
   function gButtons(g) {
-    return [...(g.url && g.state === 'running' ? [['open', 'Open']] : []),
-      ['web', 'Web'], ['rules', 'Rules'], g.claude ? ['claude', 'Claude'] : ['limit', 'Limit'], g.enabled && g.state === 'running' ? ['stop', 'Stop'] : ['start', 'Start'], ['remove', 'Remove']];
+    return [g.enabled && g.state === 'running' ? ['stop', 'Stop'] : ['start', 'Start'],
+      ...(g.url && g.state === 'running' ? [['open', 'Open']] : []),
+      ['web', 'Web'], ['rules', 'Rules'], g.claude ? ['claude', 'Claude'] : ['limit', 'Limit'], ['remove', 'Remove']];
   }
   function gRow(name) {
     let r = gRows.get(name);
@@ -1265,14 +1276,17 @@
         b.type = 'button';
         b.dataset.act = act;
         b.title = { open: `Open ${g.name}'s dashboard signed in as you, the owner — no password needed; theirs stays as it is`,
-                    limit: `Change ${g.name}'s weekly token limit (the 5 hours get a seventh)`, stop: `Stop ${g.name}'s sandbox (files stay)`,
-                    start: `Start ${g.name}'s sandbox`, remove: `Remove ${g.name}'s sandbox (files stay on disk)` }[act];
+                    limit: `Change ${g.name}'s weekly token limit (the 5 hours get a seventh)`, stop: `${g.name}'s sandbox is running. Click to stop it (files stay)`,
+                    start: `${g.name}'s sandbox is off. Click to start it`, remove: `Remove ${g.name}'s sandbox (files stay on disk)` }[act];
         return b;
       }));
       box.dataset.acts = want.map(a => a[0]).join();
     }
     const busy = (job && !job.done) || !gFresh;           // !gFresh: the session's last view, not yet refreshed
     box.querySelectorAll('button').forEach(b => { b.disabled = busy; });
+    const power = box.querySelector('button[data-act="stop"], button[data-act="start"]');
+    if (job && !job.done && (job.action === 'stop' || job.action === 'start')) power.dataset.busy = '1';
+    else delete power.dataset.busy;
     const wb = box.querySelector('button[data-act="web"]'), rb = box.querySelector('button[data-act="rules"]');
     wb.setAttribute('aria-pressed', noWeb ? 'false' : 'true');
     wb.title = noWeb ? `Web access is off: ${g.name} works through the bot only. Click to open their terminals in the browser again`

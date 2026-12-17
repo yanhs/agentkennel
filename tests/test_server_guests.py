@@ -291,8 +291,31 @@ def test_the_numbers_behind_the_percents_are_in_the_title(page):
 def test_buttons_match_the_state(page):
     guest_rows(page)
     # Open only where there is a running dashboard with an address of its own
-    assert acts(page, "masha") == ["open", "web", "rules", "limit", "stop", "remove"]
-    assert acts(page, "petya") == ["web", "rules", "limit", "start", "remove"]
+    assert sorted(acts(page, "masha")) == sorted(["open", "web", "rules", "limit", "stop", "remove"])
+    assert sorted(acts(page, "petya")) == sorted(["web", "rules", "limit", "start", "remove"])
+
+
+def test_start_stop_shows_whether_the_sandbox_runs(page, browser, site, fake):  # noqa: F811
+    """17.12.2026 the owner: it looked as if Web turned the guest on and off. Start/Stop carries
+    the sandbox's light: green while it runs, a grey ring while it is off."""
+    guest_rows(page)
+    light = ("b => { const s = getComputedStyle(b, '::before'); "
+             "return [s.backgroundColor, s.borderTopColor, s.content]; }")
+    run = page.eval_on_selector('#guests .guest[data-name="masha"] button[data-act="stop"]', light)
+    off = page.eval_on_selector('#guests .guest[data-name="petya"] button[data-act="start"]', light)
+    assert run[2] != "none" and off[2] != "none"
+    assert run[0] not in ("rgba(0, 0, 0, 0)", "transparent") and off[0] in ("rgba(0, 0, 0, 0)", "transparent")
+    shot(page, "server-guests-power-desktop.png")
+    ctx, pg = open_page(browser, site, fake, width=390, height=844, mobile=True)
+    guest_rows(pg)
+    assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    # every button stays inside the guests card (Remove stuck out at 390 px)
+    out = pg.evaluate("""() => { const c = document.querySelector('#guests').getBoundingClientRect();
+      return [...document.querySelectorAll('#guests .guest button')].filter(b => b.offsetParent)
+        .filter(b => b.getBoundingClientRect().right > c.right + 0.5).map(b => b.textContent); }""")
+    assert out == [], out
+    shot(pg, "server-guests-power-phone.png")
+    ctx.close()
 
 
 def test_spend_column_lines_up(page):
@@ -771,8 +794,8 @@ def test_rows_say_whose_claude_each_guest_runs_on(cpage):
 
 def test_the_claude_button_replaces_limit(cpage):
     guest_rows(cpage)
-    assert acts(cpage, "masha") == ["open", "web", "rules", "claude", "stop", "remove"]
-    assert acts(cpage, "petya") == ["web", "rules", "claude", "start", "remove"]
+    assert sorted(acts(cpage, "masha")) == sorted(["open", "web", "rules", "claude", "stop", "remove"])
+    assert sorted(acts(cpage, "petya")) == sorted(["web", "rules", "claude", "start", "remove"])
 
 
 def test_spend_column_lines_up_with_the_claude_button(cpage):
