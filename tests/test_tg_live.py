@@ -300,3 +300,78 @@ def test_registry_forgets_a_finished_stream():
         await tg_live.run("s", object(), set(), "u", quick())
         return tg_live.running("s")
     assert asyncio.run(go()) is None
+
+
+def test_picking_the_same_terminal_moves_the_live_window_below(monkeypatch):
+    """18.12.2026 the owner: /use on the terminal that was working sent a still screen, and
+    the reply went on updating in the message above it. Now the live window moves below:
+    the old one says "continued below", the newest message is the one that keeps updating,
+    and the turn is the same (its baseline, question and heading)."""
+    session = "claude-terminal-6"
+    monkeypatch.setattr(tb, "get_current", lambda c: "6")
+    monkeypatch.setattr(tb, "target_label", lambda a: "«site»")
+    monkeypatch.setattr(tb, "session_for", lambda a: session)
+    monkeypatch.setattr(tb, "transcript_path", lambda a: "/tmp/x.jsonl")
+    monkeypatch.setattr(tb, "visible", lambda s: "")
+    views = []
+
+    async def fake_view(aid, **k):
+        views.append(aid)
+        return ["the still screen"]
+    monkeypatch.setattr(tb, "read_view", fake_view)
+    streams = []
+
+    async def fake_stream(message, s, path, baseline, aid="", user_text="", head=""):
+        streams.append({"msg": message, "baseline": baseline, "user_text": user_text, "head": head})
+        tg_live.note_shown(s, f"{head} working")
+        await asyncio.Event().wait()
+    monkeypatch.setattr(tb, "stream_live", fake_stream)
+
+    class Msg:
+        def __init__(self, text):
+            self.edits = [text]
+
+        async def edit_text(self, text, **k):
+            self.edits.append(text)
+
+    sent = []
+
+    async def send(text, reply_markup=None):
+        m = Msg(text)
+        sent.append(m)
+        return m
+
+    async def go():
+        old = Msg("🔔 site continues:")
+        first = asyncio.ensure_future(tb.tg_live.run(
+            session, old, {"a"}, "", fake_stream(old, session, "/tmp/x.jsonl", {"a"}, head="🔔 site continues:"),
+            head="🔔 site continues:"))
+        await asyncio.sleep(0.1)
+        await tb.auto_read(send, "6", 5)
+        await asyncio.sleep(0.1)
+        live = [e for e in tg_live._live.values() if not e.task.done()]
+        assert len(live) == 1 and live[0].message is sent[-1]     # the newest message is live
+        assert old.edits[-1].endswith("⤵️ continued below")
+        assert first.done()
+        live[0].task.cancel()
+    asyncio.run(go())
+    assert streams[-1]["msg"] is sent[-1]
+    assert streams[-1]["baseline"] == {"a"} and streams[-1]["head"] == "🔔 site continues:"
+    assert "🔔 site continues: working" in sent[-1].edits[0]      # opens with what the old one showed
+
+
+def test_picking_an_idle_terminal_still_sends_its_screen(monkeypatch):
+    monkeypatch.setattr(tb, "get_current", lambda c: "6")
+    monkeypatch.setattr(tb, "target_label", lambda a: "«site»")
+    monkeypatch.setattr(tb, "session_for", lambda a: "claude-terminal-6")
+    monkeypatch.setattr(tb, "visible", lambda s: "")
+
+    async def fake_view(aid, **k):
+        return ["the last reply"]
+    monkeypatch.setattr(tb, "read_view", fake_view)
+    sent = []
+
+    async def send(text, reply_markup=None):
+        sent.append(text)
+    asyncio.run(tb.auto_read(send, "6", 5))
+    assert sent and "the last reply" in sent[0]

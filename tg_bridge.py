@@ -72,6 +72,7 @@ import tg_use_menu as um
 import tg_forwarded
 import tg_live               # one live reply window per terminal
 import tg_follow             # turns the agent starts by itself
+import tg_transcript         # the transcript, read as it grows
     # /use: the allowance and the action buttons
 
 from telegram import Update, BotCommand, InlineKeyboardButton, InlineKeyboardMarkup
@@ -958,9 +959,32 @@ def _render_record(msg: dict) -> str:
     return "\n".join(p for p in (text, tools) if p).strip()
 
 
-def _records(path: str | None, tail_bytes: int = 1_000_000) -> list[dict]:
-    """Parsed assistant messages from the transcript tail (skips model=='<synthetic>'
-    limit notices and isSidechain subagent chatter): [{uuid, text, tools, stop}]."""
+def _parse_record(raw: bytes) -> dict | None:
+    """One transcript line -> {uuid, text, tools, stop}, or None: not an assistant message,
+    a model=='<synthetic>' limit notice, or isSidechain subagent chatter."""
+    try:
+        obj = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(obj, dict) or obj.get("type") != "assistant" or obj.get("isSidechain"):
+        return None
+    msg = obj.get("message", {})
+    if not isinstance(msg, dict) or msg.get("model") == "<synthetic>":
+        return None
+    text, tools = _record_parts(msg)
+    return {"uuid": obj.get("uuid", ""), "text": text, "tools": tools,
+            "stop": msg.get("stop_reason")}
+
+
+_transcripts = tg_transcript.Reader(_parse_record)
+
+
+def _records(path: str | None, tail_bytes: int | None = None) -> list[dict]:
+    """Parsed assistant messages of the transcript: [{uuid, text, tools, stop}]. Read as it
+    grows (tg_transcript), so a turn full of screenshots keeps all its texts; tail_bytes
+    reads just that tail once instead (tests, one-off looks)."""
+    if tail_bytes is None:
+        return _transcripts.records(path)
     if not path:
         return []
     try:
@@ -972,26 +996,11 @@ def _records(path: str | None, tail_bytes: int = 1_000_000) -> list[dict]:
             data = f.read()
     except OSError:
         return []
-    out = []
-    for raw in data.splitlines():
-        if b'"assistant"' not in raw:
-            continue
-        try:
-            obj = json.loads(raw)
-        except ValueError:
-            continue
-        if obj.get("type") != "assistant" or obj.get("isSidechain"):
-            continue
-        msg = obj.get("message", {})
-        if not isinstance(msg, dict) or msg.get("model") == "<synthetic>":
-            continue
-        text, tools = _record_parts(msg)
-        out.append({"uuid": obj.get("uuid", ""), "text": text, "tools": tools,
-                    "stop": msg.get("stop_reason")})
-    return out
+    return [r for raw in data.splitlines() if b'"assistant"' in raw
+            for r in [_parse_record(raw)] if r is not None]
 
 
-def assistant_records(path: str, tail_bytes: int = 1_000_000) -> list[tuple[str, str]]:
+def assistant_records(path: str, tail_bytes: int | None = None) -> list[tuple[str, str]]:
     """[(uuid, rendered)] — kept for baseline capture and tests."""
     return [(r["uuid"], "\n".join(p for p in (r["text"], r["tools"]) if p).strip())
             for r in _records(path, tail_bytes)]
@@ -1613,7 +1622,24 @@ async def auto_read(send, aid: str, chat_id: int, new: bool = False) -> None:
     """The re-read after a pick: read_view(wait=True), each part sent by
     `send` (a coroutine function taking the text). The first part names the
     terminal (📺 «name» · id); nothing is sent once the chat has picked
-    another terminal meanwhile (its screen must never pass for the new one's)."""
+    another terminal meanwhile (its screen must never pass for the new one's).
+    A reply still streaming for this terminal moves below instead: the newest message is
+    the one that keeps updating (owner, 18.12.2026)."""
+    session = await asyncio.to_thread(session_for, aid)
+    if session and tg_live.running(session) is not None:
+        moved = await tg_live.move_below(session, send, _safe_edit)
+        if moved is not None:
+            msg, e = moved
+            _convo("AUTO-READ-LIVE", e.last, f"{aid}: the live reply moved below")
+            path = await asyncio.to_thread(transcript_path, aid)
+            task = asyncio.get_running_loop().create_task(tg_live.run(   # not awaited: the
+                session, msg, e.baseline, e.user_text,                   # pick is done now
+                stream_live(msg, session, path, e.baseline, aid=aid, user_text=e.user_text,
+                            head=e.head), head=e.head))
+            _background.add(task)
+            task.add_done_callback(_background_done)
+            await asyncio.sleep(0)                 # let the stream register as the live one
+            return
     parts = await read_view(aid, wait=True, new=new)
     head = "📺 " + await asyncio.to_thread(target_label, aid)
     parts[0] = f"{head}\n{parts[0]}"
@@ -2651,7 +2677,7 @@ async def follow_turn(bot, chat_id: int, aid: str, session: str, path, baseline:
     msg = await bot.send_message(chat_id, f"{head}\n…")
     _convo("FOLLOW", head, f"chat={chat_id} {aid}")
     await tg_live.run(session, msg, baseline, "",
-                      stream_live(msg, session, path, baseline, aid=aid, head=head))
+                      stream_live(msg, session, path, baseline, aid=aid, head=head), head=head)
 
 
 async def _follow_tick(bot, chat_id: int) -> None:
@@ -2717,7 +2743,8 @@ async def _post_init(app: Application) -> None:
             asyncio.create_task(tg_live.run(
                 e["session"], msg, base, e.get("user_text", ""),
                 stream_live(msg, e["session"], transcript_path(e["aid"]), base, aid=e["aid"],
-                            user_text=e.get("user_text", ""), head=e.get("head", ""))))
+                            user_text=e.get("user_text", ""), head=e.get("head", "")),
+                head=e.get("head", "")))
             log.info("RESUME stream msg=%s #%s", mid, e["aid"])
         except Exception as ex:
             log.warning("resume failed for %s: %s", mid, ex)
