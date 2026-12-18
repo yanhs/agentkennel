@@ -21,6 +21,7 @@ class LiveEntry:
     baseline: set
     user_text: str           # "" for a turn the agent started by itself (the follower)
     last: str = ""           # what the window shows now
+    head: str = ""           # the heading of a followed turn ("🔔 «name» continues:")
 
 
 _live: dict[str, LiveEntry] = {}
@@ -48,8 +49,9 @@ def note_shown(session: str, text: str) -> None:
         e.last = text
 
 
-def _register(session: str, task: asyncio.Task, message, baseline, user_text: str) -> LiveEntry:
-    e = LiveEntry(task, message, set(baseline or ()), user_text)
+def _register(session: str, task: asyncio.Task, message, baseline, user_text: str,
+              head: str = "") -> LiveEntry:
+    e = LiveEntry(task, message, set(baseline or ()), user_text, head=head)
     _live[session] = e
 
     def forget(_t, s=session, me=e):
@@ -75,11 +77,25 @@ async def take_over(session: str, edit) -> LiveEntry | None:
     return e
 
 
-async def run(session: str, message, baseline, user_text: str, coro) -> None:
+async def move_below(session: str, send, edit) -> tuple[object, LiveEntry] | None:
+    """18.12.2026 the owner: after /use on the same terminal the reply kept updating in the
+    message ABOVE the re-read. If the terminal has a running stream, stop it (its window says
+    "continued below") and send a new window under everything, opening with what the old one
+    showed. Returns (new message, stopped entry) for the caller to stream the same turn into,
+    or None when nothing was streaming."""
+    e = running(session)
+    if e is None:
+        return None
+    await take_over(session, edit)
+    msg = await send((e.last or e.head or "…")[-4096:])
+    return msg, e
+
+
+async def run(session: str, message, baseline, user_text: str, coro, head: str = "") -> None:
     """Run a stream coroutine as the terminal's one live stream. Its being replaced by a
     newer one is a normal end, not an error."""
     task = asyncio.ensure_future(coro)
-    _register(session, task, message, baseline, user_text)
+    _register(session, task, message, baseline, user_text, head)
     await asyncio.wait({task})
     if not task.cancelled():
         task.result()
