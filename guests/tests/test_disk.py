@@ -39,6 +39,15 @@ def test_fstab_mounts_the_image_and_the_shared_folder_before_docker():
     assert "x-systemd.before=docker.service" in pub
 
 
+def test_a_guest_disk_runs_nothing_setuid_and_opens_no_devices_on_the_server():
+    # CEO 21.12.2026: root in a sandbox can leave a setuid-root program or a device file on
+    # its disk; mounted without nosuid,nodev, the server running it would hand out root
+    for line in disk.fstab_lines("anna", Path("/srv/g/public/anna-k3y")):
+        opts = line.split()[3].split(",")
+        assert "nosuid" in opts and "nodev" in opts, line
+        assert "nofail" in opts, line
+
+
 def test_no_whitespace_in_an_fstab_path():
     with pytest.raises(ValueError):
         disk.fstab_lines("anna", Path("/srv/my files/anna-k3y"))

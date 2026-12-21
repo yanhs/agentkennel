@@ -52,9 +52,11 @@ def fstab_lines(name: str, public_dir: Path) -> List[str]:
         if re.search(r"\s", str(p)):
             raise ValueError(f"a path with whitespace can't go into /etc/fstab: {p!r}")
     return [
-        # discard: a file deleted in the sandbox gives its space back to the server at once
-        f"{img} {mnt} ext4 loop,discard,nofail,x-systemd.before=docker.service 0 0",
-        f"{mnt}/public {public_dir} none bind,nofail,x-systemd.requires-mounts-for={mnt},"
+        # discard: a file deleted in the sandbox gives its space back to the server at once;
+        # nosuid,nodev (CEO 21.12.2026): root in the sandbox can leave a setuid-root program or a
+        # device file on its disk, and the server must not honour either
+        f"{img} {mnt} ext4 loop,discard,nosuid,nodev,nofail,x-systemd.before=docker.service 0 0",
+        f"{mnt}/public {public_dir} none bind,nosuid,nodev,nofail,x-systemd.requires-mounts-for={mnt},"
         "x-systemd.before=docker.service 0 0",
     ]
 
