@@ -15,6 +15,17 @@
 
 {$AGENTKENNEL_SITE::8765} {
 	root * web
+	# Security headers on every response (security review 21.12.2026). The dashboard frames
+	# its own pages (terminals in an iframe): SAMEORIGIN / frame-ancestors 'self', not DENY.
+	# Referrer-Policy same-origin, not no-referrer: no-referrer makes a browser send
+	# "Origin: null" on same-origin POSTs, which the gate's Origin check would refuse.
+	header {
+		X-Frame-Options SAMEORIGIN
+		Content-Security-Policy "frame-ancestors 'self'"
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		Strict-Transport-Security "max-age=31536000"
+	}
 
 	route {
 		# login / change-password pages + the auth probe — reachable without a session

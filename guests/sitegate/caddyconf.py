@@ -17,10 +17,12 @@ nginx -> Caddy, directive by directive:
   proxy_http_version 1.1; Upgrade/Connection           built in (reverse_proxy passes
                                                        websockets through)
   proxy_set_header Host $host                          built in (Host is passed as is)
-  proxy_set_header X-Real-IP $remote_addr              header_up X-Real-IP {remote_host}
-  proxy_set_header X-Forwarded-For ...                 built in (Caddy sets it; a client's
-                                                       own value is kept only from
-                                                       trusted proxies)
+  proxy_set_header X-Real-IP $remote_addr              header_up X-Real-IP {client_ip}
+  proxy_set_header X-Forwarded-For ...                 header_up X-Forwarded-For {client_ip}:
+                                                       the visitor (for a peer in the
+                                                       server's trusted_proxies, e.g.
+                                                       Cloudflare), else the peer; never
+                                                       the Cloudflare node (21.12.2026)
   proxy_set_header X-Forwarded-Proto https             built in (https on this listener)
   if ($http_origin = here) Origin <- known, not on     @sbx_origin {header Origin here;
   a websocket                                          not header Upgrade *}
@@ -124,7 +126,8 @@ def render_site(host: str, ip: str, port, tls: bool = True,
         + "\thandle {\n"
         + swap
         + f"\t\treverse_proxy {ip}:{port} {{\n"
-        "\t\t\theader_up X-Real-IP {remote_host}\n"
+        "\t\t\theader_up X-Real-IP {client_ip}\n"
+        "\t\t\theader_up X-Forwarded-For {client_ip}\n"
         f"\t\t\tstream_close_delay {STREAM_CLOSE_DELAY}\n"
         "\t\t}\n"
         "\t}\n"

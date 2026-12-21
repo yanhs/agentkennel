@@ -390,3 +390,20 @@ def test_nginx_auth_probe_has_no_body_limit_and_upload_route():
     up = re.search(r"location = /api/upload \{(.*?)\}", src, re.S).group(1)
     assert "proxy_pass http://127.0.0.1:3047;" in up            # no trailing / : path kept
     assert re.search(r"client_max_body_size\s+101m;", up) and "proxy_request_buffering off" in up
+
+
+# Every install sends the browser security headers (security review 21.12.2026): no other
+# site may frame the dashboard, no type sniffing, HSTS on HTTPS - while the dashboard can
+# still frame its own terminals and its same-origin POSTs still carry their Origin.
+@pytest.mark.parametrize("name", CADDYFILES)
+def test_caddy_sends_security_headers(name):
+    src = code(CADDYFILES[name])
+    m = re.search(r"(?m)^header\s*\{([^}]*)\}", src)
+    assert m, "no site-wide header block"
+    h = m.group(1)
+    assert re.search(r"X-Frame-Options\s+SAMEORIGIN", h)
+    assert "frame-ancestors 'self'" in h
+    assert re.search(r"X-Content-Type-Options\s+nosniff", h)
+    assert re.search(r'Strict-Transport-Security\s+"max-age=\d{7,}', h)
+    rp = re.search(r"Referrer-Policy\s+(\S+)", h)
+    assert rp and rp.group(1) != "no-referrer"      # would turn Origin into "null"

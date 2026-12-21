@@ -46,7 +46,12 @@ def test_site_proxies_to_the_sandbox_only():
 def test_site_limits_like_nginx():
     text = cc.render_site(HOST, "172.31.250.11", 3000)
     assert "max_size 50MiB" in text                      # client_max_body_size 50m
-    assert "header_up X-Real-IP {remote_host}" in text    # proxy_set_header X-Real-IP
+    # the visitor, not the hop in front of us: behind Cloudflare {remote_host} is a Cloudflare
+    # node, so the sandbox's login guard counted failures per node (security review 21.12.2026).
+    # {client_ip} is the visitor only for peers in the server's trusted_proxies, else the peer.
+    assert "header_up X-Real-IP {client_ip}" in text
+    assert "header_up X-Forwarded-For {client_ip}" in text
+    assert "{remote_host}" not in text
     assert "stream_close_delay 10m" in text               # a reload doesn't cut terminals at
                                                           # once; old handlers last 10 min
 

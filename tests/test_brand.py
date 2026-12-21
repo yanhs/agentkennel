@@ -42,7 +42,7 @@ def test_fresh_install_pages_say_agentkennel(tmp_path, monkeypatch):
         pages["setup-locked"] = req("GET", "/login")
         tok = m.setup_link_path().split("=", 1)[1]
         pages["setup"] = req("GET", "/login?setup=" + tok)
-        st, _ = req("POST", "/login", {"pass": "owner-pw-1", "pass2": "owner-pw-1", "setup": tok})
+        st, _ = req("POST", "/login", {"pass": "owner-password-1", "pass2": "owner-password-1", "setup": tok})
         assert st == 302
         pages["login"] = req("GET", "/login")
         assert pages["setup-locked"][0] == 403 and "No password yet" in pages["setup-locked"][1]

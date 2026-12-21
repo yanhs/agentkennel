@@ -24,6 +24,19 @@ from backend.auth_pages import LOGIN_HTML, _LOGIN_USER_FIELD, _FRAME_BREAKOUT, _
 
 LOGIN_GUARD = LoginGuard()      # failed logins per visitor (backend/login_guard.py)
 
+# A successful login is the server's sudo (the agents run without asking), so a new or
+# changed password is at least this long (security review 21.12.2026; was 6).
+PW_MIN = 12
+
+
+def new_password_problem(new: str, new2: str) -> str:
+    """Why this new password is refused, or "" when it is fine."""
+    if new != new2:
+        return f"Passwords must match ({PW_MIN}+ characters)"
+    if len(new) < PW_MIN:
+        return f"Use at least {PW_MIN} characters: this password opens the whole server"
+    return ""
+
 
 # ── Cookie-session auth (replaces the nginx basic-auth browser dialog) ───────
 # The basic-auth dialog re-prompts on every 401, so a burst of polling/reload
@@ -427,8 +440,9 @@ class AuthHandler(BaseHTTPRequestHandler):
             new, new2 = form.get("pass", [""])[0], form.get("pass2", [""])[0]
             if not _verify_current(self._user(), cur):
                 return self._html(_change_form(error="Current password is wrong"))
-            if len(new) < 6 or new != new2:
-                return self._html(_change_form(error="New passwords must match (6+ chars)"))
+            problem = new_password_problem(new, new2)
+            if problem:
+                return self._html(_change_form(error=problem))
             _pw_store(new)
             return self._html(_change_form(ok="Password changed."))
 
@@ -439,8 +453,9 @@ class AuthHandler(BaseHTTPRequestHandler):
             if not _setup_token_ok(given):
                 return self._html(_setup_locked(), 403)
             new, new2 = form.get("pass", [""])[0], form.get("pass2", [""])[0]
-            if len(new) < 6 or new != new2:
-                return self._html(_setup_form("Passwords must match (6+ chars)", token=given))
+            problem = new_password_problem(new, new2)
+            if problem:
+                return self._html(_setup_form(problem, token=given))
             _pw_store(new)
             return self._login_cookie("admin")
 
