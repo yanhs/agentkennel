@@ -75,6 +75,8 @@ import tg_follow             # turns the agent starts by itself
 import tg_transcript         # the transcript, read as it grows
 import tg_notices            # a reply to a terminal's notice goes to that terminal
     # /use: the allowance and the action buttons
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "tasks-dashboard"))
+import asks as board_asks    # the board's "For you" questions (tasks-dashboard/asks.py)
 
 from telegram import Update, BotCommand, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ChatAction
@@ -2519,6 +2521,8 @@ async def _deliver_to_terminal(reply_to, chat_id: int, text: str) -> None:
             tg_live.mark_typing(session)
             await asyncio.to_thread(send_text, session, text)
             ut = text
+    if routed:   # typed: a reply to a board question (`tracker.py ask --tg`) answers it there
+        await asyncio.to_thread(board_asks.answered_in_telegram, reply_to, text, OWNER_ID)
     # 03.12.2026: a reply already streaming for this terminal (the message joined its turn)
     # → one window: the old one says "continued below", this one covers the whole turn
     prev = await tg_live.take_over(session, _safe_edit)

@@ -8,6 +8,7 @@ docs
 .dashpass
 agents.json
 tasks-dashboard/state.json
+tasks-dashboard/asks.json
 tg_convo.log
 .tg_bridge_state.json
 __pycache__

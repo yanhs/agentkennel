@@ -20,10 +20,15 @@ from urllib.parse import parse_qs, urlsplit
 BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE))
 import archive  # noqa: E402
+import asks  # noqa: E402  (the "For you" section: agents' questions to the owner)
 # Same env var as tracker.py so the CLI and the server share one state file. The
 # entrypoint points this at the persistent volume so the board survives a recreate.
 STATE = Path(os.getenv("TRACKER_STATE", str(BASE / "state.json")))
 INDEX = BASE / "static" / "index.html"
+# the "For you" section's own files (the page links them; nothing else is served from static/)
+ASSETS = {"/asks.js": ("asks.js", "application/javascript; charset=utf-8"),
+          "/asks.css": ("asks.css", "text/css; charset=utf-8")}
+MAX_BODY = 16384
 PORT = int(os.getenv("TASKS_PORT", "9308"))
 
 
@@ -34,6 +39,8 @@ def state_text():
     except Exception:
         return '{"tasks":[]}'
     s["archived"] = archived_count()
+    if asks.exists(STATE):
+        s["asks"] = asks.for_page(STATE)
     return json.dumps(s, separators=(",", ":"))
 
 
@@ -52,12 +59,14 @@ def archived_count():
 
 
 def state_stamp():
-    """Short, changes whenever state.json does (the live channel sends this, not the board)."""
+    """Short, changes whenever state.json or asks.json does (the live channel sends this,
+    not the board)."""
     try:
         st = STATE.stat()
-        return f"{st.st_mtime_ns}-{st.st_size}"
+        own = f"{st.st_mtime_ns}-{st.st_size}"
     except OSError:
-        return "none"
+        own = "none"
+    return own + "." + asks.stamp(STATE)
 
 
 # 17.12.2026: 1085 tasks = 2 MB. The page loaded it plain and got it again, whole, as the first
@@ -106,6 +115,12 @@ class H(BaseHTTPRequestHandler):
                            {"Content-Encoding": "gzip"})
             else:
                 self._send(200, body, "application/json")
+        elif path in ASSETS:
+            name, ctype = ASSETS[path]
+            try:
+                self._send(200, (BASE / "static" / name).read_bytes(), ctype)
+            except FileNotFoundError:
+                self._send(404, "not found", "text/plain")
         elif path == "/healthz":
             self._send(200, "ok", "text/plain")
         elif path == "/events":
@@ -133,13 +148,23 @@ class H(BaseHTTPRequestHandler):
         else:
             self._send(404, "not found", "text/plain")
 
-    def do_POST(self):
-        """POST /archive-done: every done task to the archive now (the board's button)."""
-        if (self.path.split("?", 1)[0].rstrip("/")) != "/archive-done":
-            return self._send(404, "not found", "text/plain")
+    def _same_site(self):
+        """A POST only from the board's own page: Origin must name this host."""
         origin, host = self.headers.get("Origin") or "", self.headers.get("Host") or ""
-        if not origin or urlsplit(origin).netloc != host:      # a page on another site
+        return bool(origin) and urlsplit(origin).netloc == host
+
+    def do_POST(self):
+        """POST /archive-done: every done task to the archive now (the board's button).
+        POST /asks/<id>/answer {"answer": "..."}: the owner's answer, typed into the asker."""
+        path = self.path.split("?", 1)[0].rstrip("/")
+        parts = path.split("/")
+        if path != "/archive-done" and not (len(parts) == 4 and parts[1] == "asks"
+                                            and parts[3] == "answer"):
+            return self._send(404, "not found", "text/plain")
+        if not self._same_site():                              # a page on another site
             return self._send(403, "forbidden", "text/plain")
+        if path != "/archive-done":
+            return self._answer(parts[2])
         with archive.locked(STATE):
             try:
                 s = json.loads(STATE.read_text())
@@ -150,6 +175,22 @@ class H(BaseHTTPRequestHandler):
                 s["updated"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
                 archive.write_json(STATE, s)
         self._send(200, json.dumps({"archived": n}), "application/json")
+
+    def _answer(self, qid):
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = -1
+        if not 0 < n <= MAX_BODY:
+            return self._send(400, json.dumps({"error": "bad body"}), "application/json")
+        try:
+            body = json.loads(self.rfile.read(n))
+        except ValueError:
+            body = None
+        if not isinstance(body, dict) or not isinstance(body.get("answer"), str):
+            return self._send(400, json.dumps({"error": 'send {"answer": "..."}'}), "application/json")
+        code, out = asks.answer(STATE, qid, body["answer"])
+        self._send(code, json.dumps(out, ensure_ascii=False), "application/json; charset=utf-8")
 
     def log_message(self, *a):
         pass
@@ -162,5 +203,6 @@ def make_server(port=PORT):
 
 
 if __name__ == "__main__":
+    asks.recover(STATE)        # nothing is being typed at the start
     print(f"[tracker] serving on 127.0.0.1:{PORT}", flush=True)
     make_server().serve_forever()

@@ -11,6 +11,10 @@ shared dashboard.
   tracker.py archive-done [--days N]   # done tasks to the archive now (default: all of them)
   tracker.py seed <file.json>     # replace the whole state from a JSON file
   tracker.py show
+  tracker.py ask "<text>" [--kind decision|errand] [--options "yes|no"] [--task <id>]
+                          [--from <terminal id>] [--tg]   # ask the owner (the board's For you)
+  tracker.py asks                 # open and answered questions
+  tracker.py ask-close <id> [--note "..."]                # withdraw a question
 """
 import argparse
 import json
@@ -22,6 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import archive  # noqa: E402
+import asks_cli  # noqa: E402
 
 STATE = Path(os.getenv("TRACKER_STATE", str(Path(__file__).resolve().parent / "state.json")))
 ITEM_STATUSES = ["todo", "active", "done", "blocked"]
@@ -71,7 +76,7 @@ def find(s, tid):
     return t
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
 
@@ -111,8 +116,11 @@ def main():
     p.add_argument("file")
 
     sub.add_parser("show")
+    asks_cli.add_parsers(sub)
 
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
+    if a.cmd in asks_cli.COMMANDS:       # questions live in their own file, with their own lock
+        sys.exit(asks_cli.run(a, STATE))
     if a.cmd == "show":
         print(json.dumps(load(), indent=2, ensure_ascii=False))
         return
