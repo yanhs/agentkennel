@@ -28,6 +28,7 @@ import uuid as _uuid
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import tg_ask_buttons  # noqa: E402
 import tg_pins  # noqa: E402
 
 RETRY_EVERY = 60
@@ -66,6 +67,7 @@ class Pinned:
         self.bot = tg_pins.bot_name(aid)
         self._tasks: set = set()                 # answers streaming into this bot
         self._sent = None                        # (session, id, transcript, baseline) of the last typing
+        self.app_bot = None                      # set when the bot runs: to post an answer window
 
     def label(self) -> str:
         return self.tb.target_label(self.aid)
@@ -106,6 +108,17 @@ class Pinned:
             tb.stream_live(window, session, path, baseline, aid=sid, user_text=text)))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+
+    async def typed_answer(self, aid: str, line: str, bot=None) -> tuple[bool, str]:
+        """A board answer from a button tap: typed like his messages, and Claude's answer
+        streams back here. Another terminal's question: the board's own way."""
+        if aid != self.aid:
+            import tg_ask_buttons
+            return await asyncio.to_thread(tg_ask_buttons._default_deliver, aid, line)
+        ok, why = await self.deliver(line)
+        if ok and self.app_bot is not None:
+            await self.answer(await self.app_bot.send_message(self.owner, "…"), line)
+        return ok, why
 
     def is_owner(self, msg) -> bool:
         user = getattr(msg, "from_user", None)
@@ -256,6 +269,9 @@ def build_app(p: Pinned, token: str):
         if not n:
             await q.message.reply_text("⚠️ Still not delivered; kept, I keep trying every minute.")
 
+    async def on_ask(update: Update, ctx):
+        await tg_ask_buttons.on_tap(update.callback_query, p.owner, deliver=p.typed_answer)
+
     async def retry_loop(app):
         while True:
             await asyncio.sleep(RETRY_EVERY)
@@ -266,12 +282,18 @@ def build_app(p: Pinned, token: str):
                     log.warning("retry failed: %s", type(e).__name__)
 
     async def post_init(app):
+        p.app_bot = app.bot
         app.create_task(retry_loop(app))
 
-    app = (Application.builder().token(token).post_init(post_init)
+    app = (Application.builder().token(token).post_init(post_init).concurrent_updates(True)
            .connect_timeout(10).read_timeout(15).write_timeout(15).build())
     app.add_handler(CommandHandler("start", on_start, filters=owner))
     app.add_handler(CallbackQueryHandler(on_retry, pattern=r"^pin:"))
+    app.add_handler(CallbackQueryHandler(on_ask, pattern=tg_ask_buttons.PATTERN))
+    # Claude's question menus in an answer streamed here: the bridge's handlers work on
+    # whichever bot got the tap
+    app.add_handler(CallbackQueryHandler(tb.on_menu_select_cb, pattern=r"^msel:"))
+    app.add_handler(CallbackQueryHandler(tb.on_menu_chat_cb, pattern=r"^mchat:"))
     app.add_handler(MessageHandler(owner & filters.VOICE, on_voice))
     app.add_handler(MessageHandler(
         owner & (filters.Document.ALL | filters.PHOTO | filters.VIDEO | filters.AUDIO), on_file))

@@ -40,9 +40,10 @@ def _asker(a) -> str:
 
 
 def _tg_text(q: dict) -> str:
+    """The question; its options come as buttons under it (tg_ask_buttons)."""
     what = "Errand" if q["kind"] == "errand" else "Decision"
-    opts = f"\nOptions: {' / '.join(q['options'])}" if q["options"] else ""
-    return f"❓ {what} {q['id']}: {q['text']}{opts}"
+    more = "\nTap an answer, or reply with your own." if q["options"] else ""
+    return f"❓ {what} {q['id']}: {q['text']}{more}"
 
 
 def run(a, state: Path) -> int:
@@ -69,7 +70,9 @@ def run(a, state: Path) -> int:
         print(f"asked as {label}: the owner's answer will be typed into this terminal",
               file=sys.stderr)
         if a.tg:
-            code, msg = tg_tell.tell(aid, _tg_text(q), qid=q["id"])
+            import tg_ask_buttons
+            buttons = tg_ask_buttons.markup(q["id"], q["options"]) if q["options"] else None
+            code, msg = tg_tell.tell(aid, _tg_text(q), qid=q["id"], buttons=buttons)
             print(msg.replace("tg_tell:", "ask --tg:"), file=sys.stderr)
             if code:
                 print("ask --tg: the question is on the board anyway", file=sys.stderr)

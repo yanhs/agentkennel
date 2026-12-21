@@ -77,10 +77,13 @@ def parts(text: str, size: int = PART) -> list[str]:
     return [text[i:i + size] for i in range(0, len(text), size)] or [""]
 
 
-def send(token: str, chat: str, text: str, api_base: str = "") -> int | None:
+def send(token: str, chat: str, text: str, api_base: str = "", markup: dict | None = None) -> int | None:
     """Telegram's message id, or None when it did not answer ok."""
     url = f"{api_base or 'https://api.telegram.org'}/bot{token}/sendMessage"
-    body = json.dumps({"chat_id": chat, "text": text, "disable_web_page_preview": True}).encode()
+    msg = {"chat_id": chat, "text": text, "disable_web_page_preview": True}
+    if markup:
+        msg["reply_markup"] = markup
+    body = json.dumps(msg).encode()
     req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
@@ -95,7 +98,7 @@ def send(token: str, chat: str, text: str, api_base: str = "") -> int | None:
 
 
 def tell(aid: str, text: str, qid: str | None = None, sender=None, store=None,
-         lib_file=None, registry=None) -> tuple[int, str]:
+         lib_file=None, registry=None, buttons: dict | None = None) -> tuple[int, str]:
     """Send `text` to the owner as terminal `aid`'s notice and record the route (and the
     board question `qid` it carries, if any). (exit code, what to print): 0 sent; 1 Telegram
     refused or could not be reached; 2 no terminal, no text or no settings."""
@@ -116,17 +119,22 @@ def tell(aid: str, text: str, qid: str | None = None, sender=None, store=None,
     # (own-bot parts are cut shorter: one may yet go out headed, through the bridge's bot)
     chunks = parts(text, PART - 300) if pin_token else parts(tg_notices.notice_text(label, text))
     pin_ids, ids, via = [], [], ""
-    for part in chunks:
-        mid = None
+
+    def say(tok, part, base, last):
+        # buttons (a question's answers, tg_ask_buttons) go under the last part only
+        return sender(tok, owner, part, base, markup=buttons) if buttons and last else \
+            sender(tok, owner, part, base)
+    for n, part in enumerate(chunks):
+        mid, last = None, n == len(chunks) - 1
         if pin_token and not via:
-            mid = sender(pin_token, owner, part, "")
+            mid = say(pin_token, part, "", last)
             if mid is not None:
                 pin_ids.append(mid)
                 continue
             via = "the terminal's own bot did not answer, so the main bot"
         if pin_token:
             part = f"⚠️ ({via})\n" + tg_notices.notice_text(label, part)
-        mid = sender(token, owner, part, api_base)
+        mid = say(token, part, api_base, last)
         if mid is None:
             break
         ids.append(mid)

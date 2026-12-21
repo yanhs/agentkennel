@@ -70,6 +70,7 @@ import library_cli          # tmux socket choice, transcript path of a topic
 import convo_sync           # a terminal takes the number of its live conversation
 import tg_use_menu as um
 import tg_forwarded
+import tg_ask_buttons        # a board question's answers as buttons
 import tg_format             # request, answer and tools look different (per terminal)
 import tg_live               # one live reply window per terminal
 import tg_pins               # terminals with a bot of their own
@@ -2761,6 +2762,11 @@ def _chats() -> list[int]:
     return [int(k) for k in load_state() if re.fullmatch(r"-?\d+", str(k))]
 
 
+async def on_ask_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """A tap on a board question's answer button (tg_ask_buttons)."""
+    await tg_ask_buttons.on_tap(update.callback_query, OWNER_ID)
+
+
 async def follow_turn(bot, chat_id: int, aid: str, session: str, path, baseline: set) -> None:
     """Post a turn the agent started by itself, live, like a reply."""
     head = FOLLOWED.format(label=await asyncio.to_thread(target_label, aid))
@@ -2875,6 +2881,7 @@ def build_app() -> Application:
     app.add_handler(CallbackQueryHandler(on_archive_cb, pattern=r"^arch:"))
     app.add_handler(CallbackQueryHandler(on_menu_select_cb, pattern=r"^msel:"))
     app.add_handler(CallbackQueryHandler(on_menu_chat_cb, pattern=r"^mchat:"))
+    app.add_handler(CallbackQueryHandler(on_ask_cb, pattern=tg_ask_buttons.PATTERN))
     # voice → transcribe; other media → save + link. Registered BEFORE on_text so a
     # captioned file routes to on_file (only the first matching handler in a group runs).
     app.add_handler(MessageHandler(owner & filters.VOICE, on_voice))
