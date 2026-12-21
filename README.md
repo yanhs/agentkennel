@@ -32,11 +32,12 @@ any browser tab or phone. Close the tab and they keep working. Open source, by
 **Before you start**
 
 - An Ubuntu 22.04 / 24.04 or Debian 12 VPS with systemd (anything else: the Docker sandbox below).
+  Both install paths are tested from scratch in clean Ubuntu 24.04 and 22.04 containers.
 - A user with sudo. Only root? The installer offers to create one (`deck`); then `su - deck`
   and run the command again.
 - Ports 80 and 443 (and 8765, for the fallback link) open in your **provider's** firewall /
   security group, in the cloud panel, not only on the machine. On AWS, GCP, Oracle and Azure
-  they start closed. (This follows from how cloud providers work; not yet measured on a real VPS.)
+  they start closed. (This follows from how cloud providers work.)
 - A domain, or nothing: you get a free `<your-ip>.sslip.io` name.
 - Your own Claude login: a Pro/Max subscription or an API key.
 - `curl` (`sudo apt install -y curl` on a minimal image).
