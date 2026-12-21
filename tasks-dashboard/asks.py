@@ -243,12 +243,13 @@ def mark_telegram(state: Path, qid: str, text: str, now: float | None = None) ->
     return True
 
 
-def answered_in_telegram(msg, text: str, owner_id: int, state: Path | None = None) -> str | None:
+def answered_in_telegram(msg, text: str, owner_id: int, state: Path | None = None,
+                         bot: str = "") -> str | None:
     """For the bridge, after it typed the owner's reply to a notice into its terminal: when
     that notice was a question (`ask --tg`), the question is answered. Never raises."""
     try:
         import tg_notices
-        qid = tg_notices.reply_question(msg, owner_id)
+        qid = tg_notices.reply_question(msg, owner_id, bot=bot)
         own = getattr(msg, "text", None) or getattr(msg, "caption", None)   # his words, not the quote
         if qid and mark_telegram(state or STATE, qid, own if isinstance(own, str) and own.strip() else text):
             return qid

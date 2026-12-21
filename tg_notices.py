@@ -32,8 +32,11 @@ def valid_aid(aid) -> bool:
     return bool(_AID_RE.fullmatch(str(aid or "")))
 
 
-def _key(chat_id, message_id) -> str:
-    return f"{int(chat_id)}:{int(message_id)}"
+def _key(chat_id, message_id, bot: str = "") -> str:
+    """A private chat's id is the user's id for EVERY bot, and each bot counts its own
+    message ids: a terminal's own bot (tg_pins) keys its notices under its name."""
+    base = f"{int(chat_id)}:{int(message_id)}"
+    return f"{bot}:{base}" if bot else base
 
 
 def _load(path: str) -> dict:
@@ -52,7 +55,7 @@ def _prune(data: dict, now: float) -> dict:
 
 
 def record(chat_id, message_ids, aid: str, path: str | None = None, now: float | None = None,
-           qid: str | None = None) -> None:
+           qid: str | None = None, bot: str = "") -> None:
     """Remember that these messages in `chat_id` came from terminal `aid` (and, for a
     board question, which question they carry)."""
     path = path or STORE
@@ -66,7 +69,7 @@ def record(chat_id, message_ids, aid: str, path: str | None = None, now: float |
         fcntl.flock(lock, fcntl.LOCK_EX)
         data = _prune(_load(path), now)
         for mid in message_ids:
-            data[_key(chat_id, mid)] = {"aid": str(aid), "t": int(now), **({"q": qid} if qid else {})}
+            data[_key(chat_id, mid, bot)] = {"aid": str(aid), "t": int(now), **({"q": qid} if qid else {})}
         tmp = f"{path}.{os.getpid()}.tmp"
         with open(tmp, "w") as f:
             json.dump(data, f)
@@ -74,25 +77,28 @@ def record(chat_id, message_ids, aid: str, path: str | None = None, now: float |
         os.replace(tmp, path)
 
 
-def _entry(chat_id, message_id, path: str | None, now: float | None) -> dict | None:
+def _entry(chat_id, message_id, path: str | None, now: float | None,
+           bot: str = "") -> dict | None:
     try:
-        key = _key(chat_id, message_id)
+        key = _key(chat_id, message_id, bot)
     except (TypeError, ValueError):
         return None
     now = time.time() if now is None else now
     return _prune(_load(path or STORE), now).get(key)
 
 
-def author(chat_id, message_id, path: str | None = None, now: float | None = None) -> str | None:
+def author(chat_id, message_id, path: str | None = None, now: float | None = None,
+           bot: str = "") -> str | None:
     """The terminal that sent this message, or None (not a notice, or older than KEEP_DAYS)."""
-    e = _entry(chat_id, message_id, path, now)
+    e = _entry(chat_id, message_id, path, now, bot)
     aid = e.get("aid") if e else None
     return aid if valid_aid(aid) else None
 
 
-def question(chat_id, message_id, path: str | None = None, now: float | None = None) -> str | None:
+def question(chat_id, message_id, path: str | None = None, now: float | None = None,
+             bot: str = "") -> str | None:
     """The board question this message carries (`tracker.py ask --tg`), or None."""
-    e = _entry(chat_id, message_id, path, now)
+    e = _entry(chat_id, message_id, path, now, bot)
     q = e.get("q") if e else None
     return q if isinstance(q, str) and _QID_RE.fullmatch(q) and valid_aid(e.get("aid")) else None
 
@@ -114,18 +120,18 @@ def _replied(msg, owner_id: int) -> tuple | None:
     return chat, mid
 
 
-def reply_target(msg, owner_id: int, path: str | None = None) -> str | None:
+def reply_target(msg, owner_id: int, path: str | None = None, bot: str = "") -> str | None:
     """The terminal a message from Telegram goes to because it answers a notice: the
     notice's author when `msg` is the owner's reply to one, else None (the message goes
     to the terminal picked with /use, as before)."""
     r = _replied(msg, owner_id)
-    return author(*r, path) if r else None
+    return author(*r, path, bot=bot) if r else None
 
 
-def reply_question(msg, owner_id: int, path: str | None = None) -> str | None:
+def reply_question(msg, owner_id: int, path: str | None = None, bot: str = "") -> str | None:
     """The board question `msg` answers: the owner's reply to a question's notice."""
     r = _replied(msg, owner_id)
-    return question(*r, path) if r else None
+    return question(*r, path, bot=bot) if r else None
 
 
 def notice_text(label: str, text: str) -> str:

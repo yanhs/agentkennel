@@ -1,0 +1,24 @@
+[Unit]
+# A terminal's own Telegram bot (tg_pinned.py): everything the owner writes to it goes to
+# terminal %i. The bot's token: .sessions/tg_pinned.json names the env file and variable.
+# Install: cp claude-tg-pinned@.service ~/.config/systemd/user/ &&
+#          systemctl --user daemon-reload && systemctl --user enable --now claude-tg-pinned@<id>
+Description=Telegram bot of terminal %i (AgentKennel)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/ubuntu/pr/terminal
+# TG_BRIDGE_OWNER and the voice/file settings, as the bridge has them
+EnvironmentFile=/srv/agentkennel/.env
+ExecStart=/usr/bin/python3 /home/ubuntu/pr/terminal/tg_pinned.py %i
+Restart=always
+RestartSec=5
+KillSignal=SIGINT
+# a terminal this bot loads may start the tmux server inside this unit: a restart
+# must stop only the bot itself, never tmux and the Claudes in it (as the bridge)
+KillMode=process
+TimeoutStopSec=10
+
+[Install]
+WantedBy=default.target

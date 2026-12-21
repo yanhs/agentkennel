@@ -30,6 +30,7 @@ sys.path.insert(0, HERE)
 import library        # noqa: E402
 import library_cli    # noqa: E402
 import tg_notices     # noqa: E402
+import tg_pins        # noqa: E402
 
 PART = 3900           # Telegram allows 4096 per message
 TIMEOUT = 20
@@ -94,7 +95,7 @@ def send(token: str, chat: str, text: str, api_base: str = "") -> int | None:
 
 
 def tell(aid: str, text: str, qid: str | None = None, sender=None, store=None,
-         lib_file=None) -> tuple[int, str]:
+         lib_file=None, registry=None) -> tuple[int, str]:
     """Send `text` to the owner as terminal `aid`'s notice and record the route (and the
     board question `qid` it carries, if any). (exit code, what to print): 0 sent; 1 Telegram
     refused or could not be reached; 2 no terminal, no text or no settings."""
@@ -109,17 +110,32 @@ def tell(aid: str, text: str, qid: str | None = None, sender=None, store=None,
     if not token or not owner:
         return 2, "tg_tell: TG_BRIDGE_TOKEN / TG_BRIDGE_OWNER are not set"
     chunks = parts(tg_notices.notice_text(label, text))
-    ids = []
+    # a terminal with a bot of its own (tg_pins) speaks through it; when that bot does not
+    # answer, the rest goes through the bridge's bot, marked, so nothing is lost
+    pin_token = tg_pins.token(aid, registry)
+    pin_ids, ids, via = [], [], ""
     for part in chunks:
+        mid = None
+        if pin_token and not via:
+            mid = sender(pin_token, owner, part, "")
+            if mid is not None:
+                pin_ids.append(mid)
+                continue
+            via = "the terminal's own bot did not answer, so the main bot"
+            part = f"⚠️ ({via})\n{part}"[:PART + 100]
         mid = sender(token, owner, part, api_base)
         if mid is None:
             break
         ids.append(mid)
+    if pin_ids:
+        tg_notices.record(owner, pin_ids, aid, path=store, qid=qid, bot=tg_pins.bot_name(aid))
     if ids:      # what did arrive can be answered
         tg_notices.record(owner, ids, aid, path=store, qid=qid)
-    if len(ids) != len(chunks):
+    if len(pin_ids) + len(ids) != len(chunks):
         return 1, "tg_tell: Telegram did not take the whole message"
-    return 0, f"sent to Telegram as {label} (message {ids[-1]})"
+    last = (ids or pin_ids)[-1]
+    how = f" ({via})" if via else (" through its own bot" if pin_ids else "")
+    return 0, f"sent to Telegram as {label}{how} (message {last})"
 
 
 def main(argv=None, sender=send, store=None, lib_file=None) -> int:

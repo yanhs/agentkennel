@@ -71,6 +71,18 @@ the picked terminal as before. A notice can be answered for 30 days; one from a 
 that is gone says so and sends nothing. `tg_tell.py` exits 0 only when Telegram accepted
 the message.
 
+**A terminal can have a bot of its own.** For a terminal you talk to a lot (a lead agent, say),
+make a second bot with @BotFather, save its token in a file of mode 600 (for example
+`~/.lead-bot.env` with `LEAD_BOT_TOKEN=...`), and name it in `.sessions/tg_pinned.json`:
+`{"<terminal code>": {"env_file": "~/.lead-bot.env", "token_var": "LEAD_BOT_TOKEN"}}`. Then run
+`systemctl --user enable --now claude-tg-pinned@<terminal code>` (the unit file is
+`claude-tg-pinned@.service`). Everything you write to that bot — text, a voice note, a file —
+goes to that terminal, with no `/use` and no Reply; its `tg_tell.py` messages come there and not
+into the main bot's chat, and nothing of its screen is mirrored. If it cannot be delivered (a
+shell in the pane, a question menu open) the bot says why at once, keeps the message and tries
+again every minute (or tap Retry). If that bot is down, the terminal's messages come through the
+main bot, marked.
+
 **Only you, and someone else's text marked.** The bot answers only the Telegram user in
 `TG_BRIDGE_OWNER`: a command, text, voice note, file or button from anyone else does nothing.
 A message you **forward** (someone else's message, a channel post, a voice note, a captioned
