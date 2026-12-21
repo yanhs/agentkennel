@@ -1318,6 +1318,11 @@ def _filter_activity(text: str, ut: str = "") -> list[str]:
     return out
 
 
+def _echo_norm(text: str) -> str:
+    """The question as the screen shows it: Claude Code draws `code` without backticks."""
+    return " ".join(text.replace("`", "").split())
+
+
 def _screen_mirror(pane: str, user_text: str = "", n: int = 200) -> str:
     """Faithful mirror of the terminal screen for the CURRENT turn. Anchored at the
     user's question (to cut off prior turns from the scrollback) but the question
@@ -1344,10 +1349,16 @@ def _screen_mirror(pane: str, user_text: str = "", n: int = 200) -> str:
         seg, cap = lines[-n:], n               # question scrolled off → keep the SAME
         #                                        size tail (don't shrink the live window)
     out, skip_tip = [], False
+    # the question's own lines come first (the ❯ line and its wraps); once a line is not
+    # part of it, the echo is over — an answer line that also appears inside the question
+    # ("write the line «Step 1.»" → "Step 1.") is the answer and stays (21.12.2026)
+    uq = _echo_norm(ut)
+    in_echo = bool(uq)
     for l in seg:
         s = l.strip()
         low = s.lower()
         if not s:
+            in_echo = False
             if out and out[-1] != "":
                 out.append("")                         # keep blank lines (paragraph breaks)
             continue
@@ -1369,11 +1380,13 @@ def _screen_mirror(pane: str, user_text: str = "", n: int = 200) -> str:
         if s[:1] in "❯›▶":
             s = s[1:].strip()                          # input box / question echo → strip marker
         if s.startswith("●"):
+            in_echo = False                            # the agent speaks: the echo is over
             s = s[1:].strip()
         if not s:
             continue                                   # empty input box
-        if ut and len(s) > 2 and s in ut:
+        if in_echo and len(s) > 2 and _echo_norm(s) in uq:
             continue                                   # the QUESTION echo (+ its wraps) — not wanted
+        in_echo = False
         out.append(s)
     while out and out[-1] == "":
         out.pop()                                      # drop trailing blank lines
