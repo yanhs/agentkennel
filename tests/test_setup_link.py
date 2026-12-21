@@ -163,3 +163,14 @@ def test_the_same_rule_for_a_changed_password(srv):
     assert m.new_password_problem("elevenchars", "elevenchars")
     assert m.new_password_problem("twelve-chars", "twelve-charz")
     assert m.new_password_problem("twelve-chars", "twelve-chars") == ""
+
+
+def test_a_password_set_before_the_12_rule_still_logs_in(srv):
+    """The 12-character rule is for setting a password, never for using one: an owner whose
+    password predates v2.8.7 must not be locked out of his own server."""
+    m, req, _ = srv
+    m._pw_store("pw-123456")                                   # 9 characters, set earlier
+    r, _ = req("POST", "/login", {"user": "admin", "pass": "pw-123456"})
+    assert r.status == 302 and r.getheader("Set-Cookie"), r.status
+    r, _ = req("POST", "/login", {"user": "admin", "pass": "pw-12345"})
+    assert r.status != 302 or not r.getheader("Set-Cookie")   # a wrong one still fails
