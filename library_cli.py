@@ -76,7 +76,6 @@ sys.path.insert(0, HERE)
 import convo_sync  # noqa: E402  (a terminal follows its conversation's number)
 import idle_reaper  # noqa: E402  (background-task detection, pure /proc walk)
 import library  # noqa: E402
-import own_model  # noqa: E402  (a terminal comes back on its own model)
 import envcompat  # noqa: E402  (AGENTKENNEL_*, then the old AGENTDECK_*)
 
 WORKDIR = envcompat.get("WORKDIR") or os.path.dirname(HERE)
@@ -561,7 +560,17 @@ def pane_argv(e, home=None, claude_bin=None):
     # its own session-only effort, and its own model when that is not the saved default
     # (one terminal's /model saves the default for all: own_model.py, 21.12.2026)
     return [claude, flag, u, "--dangerously-skip-permissions",
-            *((effort_flags(transcript) + own_model.model_flags(transcript, home)) if have else ())]
+            *((effort_flags(transcript) + _model_flags(transcript, home)) if have else ())]
+
+
+def _model_flags(transcript, home):
+    """own_model.model_flags; anything wrong (even the module missing) -> [], the launch
+    never fails on it."""
+    try:
+        import own_model
+        return own_model.model_flags(transcript, home)
+    except Exception:  # noqa: BLE001
+        return []
 
 
 def pane_command(e, home=None, claude_bin=None):

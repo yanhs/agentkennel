@@ -42,6 +42,7 @@ AGENTS = {"1": {"project": "Terminal"}, "2": {"project": "app - PIPE"},
 MODULES = ["library.py", "library_cli.py", "idle_reaper.py", "open-session.sh",
            "envcompat.py",                      # settings under either name
            "convo_sync.py",                     # library_cli follows conversation switches
+           "own_model.py",                      # library_cli: a terminal's own model
            "bin/pane"]                          # what tmux runs in a new pane
 SCRIPTS = {1: "launch-claude.sh", 2: "launch-claude-2.sh", 3: "launch-claude-3.sh",
            4: "launch-claude-4.sh", 10: "launch-claude-10.sh"}
