@@ -169,6 +169,32 @@ def board_state() -> dict:
     return {"title": "Task board", "updated": ago(minutes=1), "tasks": tasks}
 
 
+def asks_state() -> dict:
+    """The board's For you section (asks.json next to state.json): two open questions from
+    agents, one already answered in the history."""
+    now = datetime.now(timezone.utc)
+    ago = lambda **kw: iso(now - timedelta(**kw))  # noqa: E731
+
+    def q(qid, text, kind, options, task, sid, name, created, **answered):
+        return {"id": qid, "text": text, "kind": kind, "options": options, "task": task,
+                "aid": sid, "label": f"«{name}» · {sid}", "created": created,
+                "status": "answered" if answered else "open", "answer": answered.get("answer", ""),
+                "answered_at": answered.get("at"), "via": "board" if answered else None,
+                "error": "", "note": ""}
+    return {"asks": [
+        q("q3a91c", "Staging is green: rotation works, 126 tests pass. Deploy to production now, "
+          "or wait for Monday's release window?", "decision", ["Deploy now", "Wait for Monday"],
+          "auth-rotation", "3f9a1c07", "Auth: refresh tokens", ago(minutes=4)),
+        q("q7d2e0", "The partner's free quota is 1,000 requests a day; the scraper needs about "
+          "40,000. Please switch their dashboard to the $49/month plan.", "errand",
+          ["Done", "Not now"], "scraper-rate-limits", "a9e61c34", "Scraper rate limits",
+          ago(hours=3)),
+        q("q51b8f", "Sign off the v2.0 changelog as written?", "decision", ["Yes", "No"],
+          "release-notes-v2", "e2b04a9d", "Release notes v2", ago(days=2),
+          answer="Yes", at=ago(days=1, hours=20)),
+    ]}
+
+
 # ─────────────────────────────────────────── server status (GET /api/server) ──
 CORES = 8
 
@@ -924,6 +950,7 @@ def main() -> int:
     tmp = Path(tempfile.mkdtemp(prefix="agentkennel-shots-"))
     state_path = tmp / "state.json"
     state_path.write_text(json.dumps(board_state(), ensure_ascii=False))
+    (tmp / "asks.json").write_text(json.dumps(asks_state(), ensure_ascii=False))
     base = start_server(state_path)
     print("serving", base, "state", state_path)
 
@@ -939,12 +966,14 @@ def main() -> int:
         pg.wait_for_selector("#wrap iframe")
         pg.frame_locator("#wrap iframe").locator(".box").wait_for()
 
-    def open_tasks_tab(pg):
+    def open_tasks_tab(pg, expand=True):
         pg.click("#list .tasks-row .proj")
         pg.wait_for_selector("#wrap iframe")
         fr = pg.frame_locator("#wrap iframe")
         fr.locator(".task").first.wait_for()
-        fr.locator('.task[data-id="auth-rotation"] .task-row').click()
+        fr.locator("#asks .ask-list > *").first.wait_for()      # the For you questions
+        if expand:
+            fr.locator('.task[data-id="auth-rotation"] .task-row').click()
 
     def open_server_tab(pg, expand=("agent:41822",)):
         pg.click("#serverBtn")
@@ -966,11 +995,12 @@ def main() -> int:
             save(pg, "dashboard.png")
             done(ctx, errs, "dashboard.png")
 
-        # tasks-tab.png — the Tasks row selected, the board inside the viewer
+        # tasks-tab.png — the Tasks row selected, the board inside the viewer: For you (agents'
+        # questions with their answer buttons) above the active tasks
         if want("tasks-tab.png"):
             print("tasks-tab.png")
             ctx, pg, errs = open_dashboard(b, base, width=1440, height=820)
-            open_tasks_tab(pg)
+            open_tasks_tab(pg, expand=False)
             settle(pg)
             save(pg, "tasks-tab.png")
             done(ctx, errs, "tasks-tab.png")

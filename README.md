@@ -1,20 +1,8 @@
 # 🐾 AgentKennel — real Claude Code terminals in your browser
 
-A dozen Claude Code agents, kept and fed on your own server: open any of them from a
-browser tab or Telegram, close the tab, and they keep working.
-
-- **Real Claude Code terminals** — the actual `claude` TUI in tmux, not a chat wrapper.
-- **On your own VPS** — your server, your Claude subscription, open source (AGPL-3.0).
-- **Browser and Telegram, even from your phone** — type, paste, dictate, tap buttons.
-- **Keeps working when you close the tab** — and resumes the same conversation after a reboot.
-- **A shared task board** — agents log their work there and are nudged to keep going until
-  the task is closed.
-- **Full control of the server, or a Docker sandbox** — your choice at install time.
-- **Other people too, each in their own sandbox** — friends or clients get an agent of
-  their own, on your Anthropic API key with a dollar limit a week (or on their own key). For
-  each person you choose: terminals in the browser or Telegram only, and Rules for what
-  their agent may do (one job, which folders, which actions). Needs the script install.
-  [Guests](#-guests-other-people-on-your-server)
+For people who run several Claude Code agents and want them on their own server, open from
+any browser tab or phone. Close the tab and they keep working. Open source, by
+[Arcadia Logic](https://arcadialogic.net).
 
 <p>
   <a href="https://github.com/yanhs/agentkennel/actions/workflows/install.yml"><img alt="install.sh on fresh servers" src="https://github.com/yanhs/agentkennel/actions/workflows/install.yml/badge.svg"></a>
@@ -25,6 +13,21 @@ browser tab or Telegram, close the tab, and they keep working.
 ![AgentKennel: many Claude Code agents in one dashboard, a task board per terminal, what uses your server, from your phone and from Telegram; other people in their own sandboxes, their agent kept to one job](docs/demo.gif)
 
 <sub>demo data</sub>
+
+- **Your own server.** Your VPS, your Claude subscription or API key; AgentKennel itself
+  sends no telemetry. Agents get the whole server, or stay in a Docker sandbox.
+- **Real Claude Code terminals in the browser.** The actual `claude` TUI in tmux, not a chat
+  wrapper. The same conversations come back after a reboot.
+- **A board where agents ask and you answer with a button.** Agents log their work on a
+  shared task board. When one needs a decision or an errand from you, it asks under
+  **For you**, and your answer is typed into the terminal that asked.
+- **A Telegram bridge.** Pick a terminal, type or send a voice note, get the screen back;
+  Claude's questions arrive as buttons.
+- **Guests in sandboxes.** Friends or clients get an agent of their own, on your API key with
+  a dollar limit a week, or on their own key. A guest's rules are not a security boundary.
+  [Guests](#-guests-other-people-on-your-server) · [Security model](#-security-model)
+
+![The task board in the dashboard: For you at the top with two questions from agents, an errand with Done and Not now buttons and a decision with Deploy now and Wait for Monday, each with a field for your own words; the active tasks below](docs/screenshots/tasks-tab.png)
 
 **Before you start**
 
@@ -62,33 +65,10 @@ docker compose up -d --wait && docker compose logs agentkennel | grep setup
 > databases, nginx, HTTPS and Docker themselves. That is the point, and it is why it belongs
 > on a **dedicated VPS, not your laptop** — or in the Docker sandbox, where they can't
 > touch the host. [Safety](#-safety-what-agents-never-do-without-you) lists what they never
-> do without you.
+> do without you; the [Security model](#-security-model) says what the password guards.
 
-**Latest: v2.8.6** — agents ask you on the board's **For you** section and you answer there; reply to an agent's Telegram message and it reaches that agent. **v2.8.5** — Telegram keeps the live reply when you `/use` the terminal you are on, and a turn full of screenshots keeps its text; guests' buttons in columns. **v2.8.4** — Telegram follows a whole turn (questions as buttons, turns the agent
-starts by itself, one window per terminal); done tasks go to an archive. **v2.8.3** — what you
-forward to the Telegram bot reaches the terminal marked as someone else's text, to read, not to obey. **v2.8.2** — Telegram's `/use` is one menu with the
-Claude allowance. **v2.8.0** — updates
-from the panel: "Update available", one click, a backup and a rollback. → [CHANGELOG](CHANGELOG.md)
-
-## Why AgentKennel
-
-- **The real terminal.** Each agent is the actual `claude` TUI in its own `tmux` session on
-  your server, shown through `ttyd`. Open it later from anywhere: it's the same terminal.
-- **Sessions survive restarts.** Close the browser, restart the service or reboot: every
-  terminal reopens the same conversation where it left off (`claude --resume`).
-- **Agents that finish.** Each agent puts its task on the shared board before editing, and
-  is nudged to keep going until the task is closed, or to set a timer.
-- **Telegram controls the same terminals.** Pick one, type or send a voice note, get the
-  screen back; Claude's multiple-choice questions arrive as buttons. An agent can message
-  you (`tg_tell.py`), and your reply to that message goes straight back to that agent.
-- **Many agents on one small server.** At most 12 stay loaded; idle ones are unloaded and
-  resume on click. The **Server** tab shows which agent or build uses the CPU and memory.
-- **Room for other people.** Give someone their own agent in a Docker sandbox on your
-  server, on your API key with a dollar limit (or their own key), and keep it to one job if
-  you like. See [Guests](#-guests-other-people-on-your-server).
-- **Your subscription, your box.** The official Claude Code CLI with your Claude
-  subscription (or an API key). AgentKennel itself sends no telemetry (Claude Code talks
-  to Anthropic, as always).
+**Latest: v2.8.6** — agents ask you on the board's **For you** section and you answer there;
+reply to an agent's Telegram message and it reaches that agent. → [CHANGELOG](CHANGELOG.md)
 
 ## How it compares
 
@@ -115,6 +95,8 @@ web runs in Anthropic's cloud.)
   search finds terminals by name or code, archived ones too.
 - **Archive — keep it, unload it now.** Click an archived terminal to restore and open it.
   **Move to Trash** for ones you don't need; nothing is erased until you empty the trash.
+- **Back after a reboot.** Close the browser, restart the service or reboot: every terminal
+  reopens the same conversation where it left off (`claude --resume`).
 - **⟳ Restart** Claude in the same conversation, from the dashboard or `/restart` in Telegram.
 - **Only what you use stays in memory.** At most 12 loaded (`AGENTKENNEL_MAX_ACTIVE`); an idle
   terminal unloads after 2 hours, but never one with an open tab or a pending timer.
@@ -133,7 +115,8 @@ web runs in Anthropic's cloud.)
 - **HTTPS with no domain.** A Let's Encrypt certificate for `<your-ip>.sslip.io`, or your own
   domain with `--https your-domain.com`.
 - **Shared task board.** Live, with search, filters and the terminal behind each task;
-  click a terminal's code to see only its tasks.
+  click a terminal's code to see only its tasks. Each agent puts its task on the board before
+  editing, and is nudged to keep going until the task is closed, or to set a timer.
 - **One queue for what the agents need from you.** An agent asks with
   `tracker.py ask "…"` (a decision or an errand, with quick answers); the board's **For you**
   section, above Active, lists every open question with who asks and since when, and your
@@ -151,6 +134,8 @@ web runs in Anthropic's cloud.)
 - **Works on a phone.** Swipe to scroll, press and hold to select; a key bar has Ctrl+C,
   Tab, the arrows and Enter.
 - **Dark and light theme**, in the **⋯** menu. Terminals stay dark.
+- **No telemetry.** AgentKennel itself sends nothing anywhere; Claude Code talks to Anthropic,
+  as always.
 
 ## 🚀 Quick start
 
@@ -241,6 +226,32 @@ are containers on the host, so they need the script install.
 
 Upgrading from AgentDeck: run the installer again; it moves the services to the new names and keeps your terminals, board and password.
 
+## 🔐 Security model
+
+AgentKennel puts a shell on the internet behind one password. Plainly:
+
+- **The dashboard password is your server's sudo.** Whoever signs in gets every terminal,
+  and the agents run Claude Code with `--dangerously-skip-permissions`, as your user, with
+  your sudo (in the Docker sandbox: root inside the container). If you can, let only a VPN
+  such as Tailscale, or your own addresses in the provider's firewall, reach the dashboard.
+- **12 characters at least.** A new or changed password must be 12+ characters (one set
+  before this rule keeps working; change it with **⋯ → Password**). Five wrong passwords in
+  15 minutes lock that address out for 15 minutes; there is no server-wide ban (fail2ban).
+- **Set the password right away.** A new install's HTTPS name (`<ip>.sslip.io` or your
+  domain) shows up in public certificate logs within minutes, and scanners watch those logs.
+  Only the one-time setup link can set the password, and it stays valid until it is used:
+  open it as soon as the installer prints it.
+- **Docker-published ports bypass `ufw`.** The Docker sandbox publishes 8765 on every
+  address, and a `ufw deny` does not close it. Close it in your provider's firewall.
+- **A guest sandbox does not protect you from the guest.** Inside it the agent runs as root,
+  and the Rules hold only as long as the model follows them. Invite only people you trust;
+  see [what the rules do not close](guests/README.md#what-the-rules-do-not-close).
+- **Security headers are on.** The bundled Caddy (script install and Docker) sends
+  `X-Frame-Options: SAMEORIGIN`, `frame-ancestors 'self'`, `nosniff`,
+  `Referrer-Policy: same-origin` and HSTS; the session cookie is HttpOnly and SameSite=Lax,
+  and Secure over HTTPS. Behind your own nginx ([manual setup](docs/manual-setup.md)), add
+  the headers yourself.
+
 ## 🔒 Safety: what agents never do without you
 
 An agent with a shell can do in a second what takes a day to undo: push a key to a public
@@ -293,7 +304,8 @@ example with [@userinfobot](https://t.me/userinfobot)), then in the dashboard op
 `/use` shows your terminals and the Claude allowance, with buttons to pick a terminal,
 start a new one, bring one back from the archive, compact or restart; `/services` lists
 your services. Plain text is typed into the terminal; voice
-notes are transcribed locally (not in the Docker image). Optional: a second bot just for
+notes are transcribed locally (not in the Docker image). An agent can message you
+(`tg_tell.py`), and your reply to that message goes straight back to that agent. Optional: a second bot just for
 notifications (guests' spending, strange requests and attempts to get around their
 Rules, published sites), on the same page.
 Full setup and every command: [docs/telegram.md](docs/telegram.md).
@@ -376,13 +388,15 @@ All made from demo data.
 
 ![The dashboard: named terminals on the left with their state, the 5-hour and weekly Claude usage next to cmd, a live Claude Code session on the right](docs/screenshots/dashboard.png)
 
-| The task board, a tab in the dashboard | The Server tab |
-|---|---|
-| ![The task board inside the dashboard: search, filters by state and agent, one task open with its steps](docs/screenshots/tasks-tab.png) | ![The Server tab: CPU and memory over 15 minutes split into agents, sites and apps, jobs and the system; your services with Log, Restart and Stop buttons](docs/screenshots/server.png) |
+The task board, with **For you**, is shown at the top.
 
-| Archived terminals | Light theme |
+| The Server tab | Archived terminals |
 |---|---|
-| ![Show archived: archived terminals listed under the others; click one to restore and open it](docs/screenshots/archive.png) | ![The dashboard in the light theme; the terminal stays dark](docs/screenshots/light-theme.png) |
+| ![The Server tab: CPU and memory over 15 minutes split into agents, sites and apps, jobs and the system; your services with Log, Restart and Stop buttons](docs/screenshots/server.png) | ![Show archived: archived terminals listed under the others; click one to restore and open it](docs/screenshots/archive.png) |
+
+<p align="center">
+  <img src="docs/screenshots/light-theme.png" width="560" alt="The dashboard in the light theme; the terminal stays dark">
+</p>
 
 ### Guests in pictures
 
