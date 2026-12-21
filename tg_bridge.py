@@ -73,6 +73,7 @@ import tg_forwarded
 import tg_live               # one live reply window per terminal
 import tg_follow             # turns the agent starts by itself
 import tg_transcript         # the transcript, read as it grows
+import tg_notices            # a reply to a terminal's notice goes to that terminal
     # /use: the allowance and the action buttons
 
 from telegram import Update, BotCommand, InlineKeyboardButton, InlineKeyboardMarkup
@@ -2436,6 +2437,17 @@ def transcribe_voice(path: str) -> str:
 
 # ── deliver a message into the current terminal and stream the reply ────────
 
+def _notice_author_exists(aid: str) -> bool:
+    """The terminal a notice came from is still on the dashboard (an old number:
+    still one of the numbered terminals). Archived or trashed: _load_topic says so."""
+    if is_topic(aid):
+        try:
+            return library.find_or_alias(_load_lib(), aid) is not None
+        except LIB_ERRORS:
+            return False
+    return aid in SESSIONS
+
+
 async def _deliver_to_terminal(reply_to, chat_id: int, text: str) -> None:
     """Type `text` into the current terminal and stream the agent's reply, posting
     under `reply_to`. Shared by text, voice transcripts and files.
@@ -2445,7 +2457,13 @@ async def _deliver_to_terminal(reply_to, chat_id: int, text: str) -> None:
     sent while the agent is still working reaches the terminal right away."""
     if not text:
         return
-    cur = resolve_current(chat_id)
+    # a reply to a terminal's notice (tg_tell.py) goes to that terminal; /use stays
+    routed = await asyncio.to_thread(tg_notices.reply_target, reply_to, OWNER_ID)
+    if routed and not _notice_author_exists(routed):
+        await reply_to.reply_text(f"⚠️ The terminal this notice came from ({routed}) is no longer "
+                                  "on the dashboard. Message not sent.")
+        return
+    cur = routed or resolve_current(chat_id)
     if not cur:
         await reply_to.reply_text(NEED_PICK); return
     label = target_label(cur)
@@ -2456,8 +2474,9 @@ async def _deliver_to_terminal(reply_to, chat_id: int, text: str) -> None:
         if session is None:
             tail = " Close it there or write there." if code == ENSURE_ELSEWHERE else ""
             await reply_to.reply_text(f"⚠️ {label}: {note}\nMessage not sent.{tail}"); return
-        new = now_topic(chat_id, cur, session)
-        if new != cur:                             # the terminal's number now
+        # the terminal's number now; only a message to the picked terminal moves the pick
+        new = (library.id_from_tmux(session) or cur) if routed else now_topic(chat_id, cur, session)
+        if new != cur:
             cur, label = new, target_label(new)
         if note:
             await reply_to.reply_text(f"ℹ️ {note}")
@@ -2469,7 +2488,8 @@ async def _deliver_to_terminal(reply_to, chat_id: int, text: str) -> None:
             await reply_to.reply_text(f"⚠️ Terminal #{cur} isn't running (no tmux session)."); return
     _convo("IN", text, f"chat={chat_id} {label}")
     starting = time.monotonic() - _fresh.get(session, float("-inf")) < READY_TIMEOUT
-    placeholder = await reply_to.reply_text(f"➡️ {label}: …" + ("\n▶️ loading…" if starting else ""))
+    arrow = "↩️ → " if routed else "➡️ "         # ↩️: the answer to a notice, by its author
+    placeholder = await reply_to.reply_text(f"{arrow}{label}: …" + ("\n▶️ loading…" if starting else ""))
     if not await _wait_ready(session):    # no-op unless the bridge just loaded it
         await _safe_edit(placeholder,
                          f"⚠️ {label}: Claude didn't come up in {READY_TIMEOUT}s — message "
@@ -2544,7 +2564,8 @@ async def on_file(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     _convo("FILE", f"{kind} {original} -> {dest}", f"url={url}")
     await msg.reply_text(f"📎 {url}")
     caption = _mark_if_foreign(msg, (getattr(msg, "caption", None) or "").strip())
-    if not caption and not resolve_current(update.effective_chat.id):
+    if (not caption and not resolve_current(update.effective_chat.id)
+            and not tg_notices.reply_target(msg, OWNER_ID)):
         return
     ref = f"📎 file: {dest}" + (f"\n{url}" if url != dest else "")
     await _deliver_to_terminal(msg, update.effective_chat.id,

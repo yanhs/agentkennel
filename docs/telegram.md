@@ -60,6 +60,17 @@ Files and images are saved and handed to the agent as a path (and a link, if you
 `TG_FILES_URL`). The agent's progress and final answer stream back, and Claude's
 multiple-choice questions arrive as inline buttons.
 
+**An agent can write to you, and your reply goes back to it.** An agent in a terminal runs
+`python3 tg_tell.py "<text>"` (from the AgentKennel folder; outside a terminal, e.g. from
+cron: `tg_tell.py --from <terminal code> "<text>"`). The bot sends you the text headed
+`📣 «terminal name» · code`. **Reply** to that message in Telegram (swipe it, or Reply) and
+your reply is typed into that terminal — whichever terminal is picked with `/use`, and the
+pick stays as it was; an unloaded terminal is loaded first, a busy one gets it as its next
+input, and its answer streams back under `↩️ → «name»`. A reply to any other message goes to
+the picked terminal as before. A notice can be answered for 30 days; one from a terminal
+that is gone says so and sends nothing. `tg_tell.py` exits 0 only when Telegram accepted
+the message.
+
 **Only you, and someone else's text marked.** The bot answers only the Telegram user in
 `TG_BRIDGE_OWNER`: a command, text, voice note, file or button from anyone else does nothing.
 A message you **forward** (someone else's message, a channel post, a voice note, a captioned
