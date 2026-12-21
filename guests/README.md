@@ -57,7 +57,25 @@ a limit, through one shared Telegram bot. Off until you set it up.
   The folders rule is the agent's, not the file system's: a read-only /work would break a
   site's own publish script. With web on, the rules make the guest's terminals Claude-only:
   no `!` commands, no plain command line, no tmux keys (guests/rules_gate.py, put into the
-  sandbox by `guestctl rules`; docs/superpowers/specs/2026-11-17-guest-rules-live-terminal.md).
+  sandbox by `guestctl rules`).
+
+### What the rules do not close
+
+The rules keep a cooperative agent on its job; they are not a security boundary. Give guest
+access only to people you trust not to attack your server. Open today:
+
+1. **The agent runs as root** in its sandbox, so it could remove the lock if asked to. Every
+   request reaches it with your rules ("decline anything outside this work"); a determined
+   jailbreak of the model is not stopped by this.
+2. **Hooks the agent writes.** The gate runs hook commands from the sandbox's settings files;
+   an agent that writes such a file can add its own (see 1).
+3. **Guests made on an older image** (before v2.7.0) have no tmux lock and no
+   `/etc/claude-code` folder; with web on, the **cmd** button and `/sess/?arg=shell` still open
+   a command line there. `guestctl recreate <name>` keeps the image the guest was made with:
+   pass `--image <new guest image>`.
+4. **Not tried under the lock:** the Monitor tool, MCP servers the agent adds itself, every
+   slash command one by one.
+5. **The dashboard beyond terminals** (uploads, services, routes) was reviewed, not attacked.
 
 ![The Guests block on the Server page: a Web switch per guest; alex has web on and the Rules form open, keeping the agent to the bakery's website](../docs/screenshots/guests-rules.png)
 

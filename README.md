@@ -306,6 +306,10 @@ agent through one shared Telegram bot, or in the browser. Guests can't see each 
 your server. Everything is set per guest in the **Guests** block of the Server page.
 [Pictures](#guests-in-pictures)
 
+**Give guest access only to people you trust.** The rules guide a cooperative agent; they
+are not a security boundary: inside the sandbox the agent runs as root and could undo the
+lock if talked into it. See [what the rules do not close](guests/README.md#what-the-rules-do-not-close).
+
 - **You decide who gets in.** Someone writes `/start` to the guest bot; your own bot asks
   "Let them in?"; on yes the sandbox is made and they get their address and password.
 - **Whose Claude.** By default your Anthropic API key, with a dollar limit a week ($20

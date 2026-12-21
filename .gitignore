@@ -40,3 +40,6 @@ docker-compose.https.yml
 .agentkennel-managed
 # compat: the same marker, written before v2.1.0
 .agentdeck-managed
+
+# agents' working plans stay outside the public repo (~/backups/agentkennel-internal-plans)
+docs/superpowers/

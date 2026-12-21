@@ -3,8 +3,8 @@
 
 The turnstile adds the owner's rules to every request the sandbox makes of Claude; that holds
 whatever happens inside. What the rules could not reach were the ways to run something WITHOUT
-Claude. Found by experiment in a throwaway container (claude 2.1.282; the design note
-docs/superpowers/specs/2026-11-17-guest-rules-live-terminal.md):
+Claude. Found by experiment in a throwaway container (claude 2.1.282; what stays open:
+guests/README.md, "What the rules do not close"):
 
   * `!command` in Claude's input runs it directly: no UserPromptSubmit, no PreToolUse, no hook.
     But it — like every Bash tool call, hook, status line and stdio MCP server — is started

@@ -1,7 +1,7 @@
 """rules_gate: with a guest's rules on, the live terminal is Claude-only (owner, 17.11.2026).
 
-Verified in a throwaway container (claude 2.1.282, docs/superpowers/specs/
-2026-11-17-guest-rules-live-terminal.md): a `!` command fires no hook at all, but it — like
+Verified in a throwaway container (claude 2.1.282; what stays open: guests/README.md,
+"What the rules do not close"): a `!` command fires no hook at all, but it — like
 every Bash tool call and every hook — runs through CLAUDE_CODE_SHELL_PREFIX. The gate is that
 prefix: it runs a hook command or a command the model asked for (a PreToolUse ticket) and
 refuses everything else — `!` typed by the guest, a plugin's MCP server, a status line."""
