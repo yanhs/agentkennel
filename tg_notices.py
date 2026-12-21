@@ -4,7 +4,7 @@ An agent in a terminal runs `tg_tell.py "<text>"`: the bridge's bot sends the te
 the owner, and the message ids are kept here with the terminal that sent them. When the
 owner replies to such a message in Telegram, the bridge types the reply into THAT
 terminal — not into the one picked with /use, and without changing the pick (owner
-21.12.2026: «чтобы я мог отвечать и чтобы к тебе это попадало именно из нотификэйшенов»).
+21.12.2026: "let me answer it, and let that reach you straight from the notifications").
 
 The store is a small JSON file next to the library (.sessions/tg_notices.json):
 {"<chat>:<message id>": {"aid": "<terminal>", "t": <unix time>}}. Entries older than

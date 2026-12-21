@@ -1,8 +1,7 @@
 """A terminal's notice to the owner (tg_tell.py) and where his Telegram reply goes.
 
-Owner 21.12.2026: «Когда нотификэйшн приходит туда в Телеграм от тебя, сделай мне
-возможность, чтобы я мог тоже отвечать и чтобы к тебе это попадало именно из
-нотификэшенов». A reply to a notice is input into a terminal, so the route is tested
+Owner 21.12.2026: "when a notification from you comes to Telegram, let me answer it too,
+and let that reach you straight from the notifications". A reply to a notice is input into a terminal, so the route is tested
 first: A's notice answered while B is picked → typed into A, the pick stays B; a reply
 to anything else → the picked terminal, as before; someone else's reply → no route; a
 notice from a terminal that is gone → a clear refusal, nothing typed."""
@@ -48,12 +47,12 @@ def world(tmp_path, monkeypatch, store):
 
 
 class _Quoted:
-    def __init__(self, message_id, text="📣 «CEO» · aaaa1111\nНужно ваше решение"):
+    def __init__(self, message_id, text="📣 «CEO» · aaaa1111\nNeed your decision"):
         self.message_id, self.text, self.caption = message_id, text, None
         self.forward_origin = None
 
 
-def _reply(world, monkeypatch, quoted, text="да, делай"):
+def _reply(world, monkeypatch, quoted, text="yes, go ahead"):
     """on_text for the owner's reply to `quoted`; → (sink, streamed)."""
     orig = tb.on_text
 
@@ -108,7 +107,7 @@ def test_a_reply_to_a_notice_goes_to_its_terminal_and_the_pick_stays(world, monk
     sink, streamed = _reply(world, monkeypatch, _Quoted(900))
     typed = _typed(world)
     assert [s for s, _ in typed] == [f"cs-{A}"], typed
-    assert "да, делай" in typed[0][1]
+    assert "yes, go ahead" in typed[0][1]
     assert streamed["aid"] == A
     assert tb.get_current(CHAT) == B                                # /use unchanged
     assert any(t.startswith("↩️ → ") and A in t for t, _ in sink), sink
@@ -130,7 +129,7 @@ def test_a_reply_to_an_ordinary_message_goes_to_the_picked_terminal(world, monke
 
 def test_a_plain_message_goes_to_the_picked_terminal(world, monkeypatch):
     tg_notices.record(CHAT, [903], A)
-    _deliver(world, monkeypatch, "просто сообщение")
+    _deliver(world, monkeypatch, "just a message")
     assert [s for s, _ in _typed(world)] == [f"cs-{B}"]
 
 
@@ -192,10 +191,10 @@ def tell(world, monkeypatch, store):
 
 
 def test_tell_from_a_terminal_names_it_and_records_the_route(tell, capsys):
-    code, s = tell(["Нужно ваше решение по ценам"])
+    code, s = tell(["Need your decision on prices"])
     assert code == 0
     (chat, text), = s.sent
-    assert chat == str(CHAT) and "«CEO» · aaaa1111" in text and "Нужно ваше решение" in text
+    assert chat == str(CHAT) and "«CEO» · aaaa1111" in text and "Need your decision" in text
     assert tg_notices.author(CHAT, 701) == A
     out = capsys.readouterr()
     assert "SECRET-TOKEN" not in out.out + out.err
@@ -203,19 +202,19 @@ def test_tell_from_a_terminal_names_it_and_records_the_route(tell, capsys):
 
 def test_tell_from_cron_names_the_terminal(tell, monkeypatch):
     monkeypatch.delenv("AGENTKENNEL_SESSION")
-    code, s = tell(["--from", B, "из cron"])
+    code, s = tell(["--from", B, "from cron"])
     assert code == 0 and "«Shop» · bbbb2222" in s.sent[0][1]
     assert tg_notices.author(CHAT, 701) == B
 
 
 def test_tell_outside_a_terminal_without_from_refuses(tell, monkeypatch):
     monkeypatch.delenv("AGENTKENNEL_SESSION")
-    code, s = tell(["текст"])
+    code, s = tell(["some text"])
     assert code == 2 and s.sent == []
 
 
 def test_tell_from_an_unknown_terminal_refuses(tell):
-    code, s = tell(["--from", "cccc3333", "текст"])
+    code, s = tell(["--from", "cccc3333", "some text"])
     assert code == 2 and s.sent == []
 
 
