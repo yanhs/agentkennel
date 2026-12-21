@@ -11,9 +11,11 @@ Delivered: a 👍 on his message. Not delivered (a shell in the pane, a question
 the terminal could not load): the bot says why at once, keeps the message and tries again
 every minute — and a Retry button. Nobody else is answered.
 
-The answer to the owner's message streams back here, live, as in the bridge (owner 21.12.2026,
-23:00: "two messages without an answer" — they were answered in the bridge's chat). Turns the
-terminal starts by itself are not mirrored: it writes to this bot with tg_tell.py.
+To the owner's message the terminal answers here once, when the turn ends: Claude's text as
+one plain message (owner 21.12.2026: "two messages without an answer", then "only questions to
+me come here; the terminal is in the other bot"). No live window, no tool lines; a button tap
+gets only its ✅. The terminal's own messages come with tg_tell.py; its screen stays in the
+bridge, which does not repeat turns typed through this bot (tg_pins.note_typed).
 """
 from __future__ import annotations
 
@@ -66,8 +68,8 @@ class Pinned:
         self.aid, self.owner, self.tb = aid, int(owner_id), tb
         self.bot = tg_pins.bot_name(aid)
         self._tasks: set = set()                 # answers streaming into this bot
-        self._sent = None                        # (session, id, transcript, baseline) of the last typing
-        self.app_bot = None                      # set when the bot runs: to post an answer window
+        self._sent = None                        # (session, id, transcript) of the last typing
+        self.app_bot = None                      # the running bot
 
     def label(self) -> str:
         return self.tb.target_label(self.aid)
@@ -87,38 +89,38 @@ class Pinned:
                 return False, "the terminal runs a shell, not Claude"
             if tb.parse_menu(await asyncio.to_thread(tb.visible, session)):
                 return False, "a question menu is open in the terminal (Enter would pick an option)"
-            baseline = await asyncio.to_thread(tb.baseline_uuids, path)   # BEFORE typing
-            tb.tg_live.mark_typing(session)
+            tg_pins.note_typed(self.aid, text)    # the bridge does not repeat this turn
             await asyncio.to_thread(tb.send_text, session, text)
         tb._convo("IN", text, f"pinned bot {self.label()}")
-        self._sent = (session, sid, path, baseline)
+        self._sent = (session, sid, path)
         return True, ""
 
-    async def answer(self, window, text: str) -> None:
-        """Stream the terminal's answer into `window`, a message of this bot (owner 21.12:
-        his two messages to the CEO's bot were answered in the bridge's chat). A message
-        that joins a turn already streaming takes that window over, as in the bridge."""
-        tb = self.tb
-        session, sid, path, baseline = self._sent
-        prev = await tb.tg_live.take_over(session, tb._safe_edit)
-        if prev is not None:
-            baseline, text = prev.baseline, prev.user_text or text
-        task = asyncio.get_running_loop().create_task(tb.tg_live.run(
-            session, window, baseline, text,
-            tb.stream_live(window, session, path, baseline, aid=sid, user_text=text)))
+    def final_answer(self, say, text: str) -> None:
+        """When the turn his message started ends, its answer — Claude's text — as one plain
+        message (owner 21.12: "only questions to me come here; the terminal is in the other
+        bot"): no live window, no tool lines. say: coroutine(text)."""
+        path = self._sent[2] if self._sent else None
+
+        async def wait():
+            give_up = time.monotonic() + FINAL_WAIT
+            while time.monotonic() < give_up:
+                done, final = await asyncio.to_thread(final_of, path, text)
+                if done:
+                    for part in self.tb.chunk(final) if final else []:
+                        await say(part)
+                    return
+                await asyncio.sleep(FINAL_POLL)
+        task = asyncio.get_running_loop().create_task(wait())
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
     async def typed_answer(self, aid: str, line: str, bot=None) -> tuple[bool, str]:
-        """A board answer from a button tap: typed like his messages, and Claude's answer
-        streams back here. Another terminal's question: the board's own way."""
+        """A board answer from a button tap: typed like his messages; nothing comes back here
+        but the ✅ under the question. Another terminal's question: the board's own way."""
         if aid != self.aid:
             import tg_ask_buttons
             return await asyncio.to_thread(tg_ask_buttons._default_deliver, aid, line)
-        ok, why = await self.deliver(line)
-        if ok and self.app_bot is not None:
-            await self.answer(await self.app_bot.send_message(self.owner, "…"), line)
-        return ok, why
+        return await self.deliver(line)
 
     def is_owner(self, msg) -> bool:
         user = getattr(msg, "from_user", None)
@@ -132,7 +134,7 @@ class Pinned:
         if ok:
             await self._react(msg, "👍")
             self._mark_question(msg, text)
-            await self.answer(await msg.reply_text("…"), text)
+            self.final_answer(msg.reply_text, text)
             return
         item = {"id": _uuid.uuid4().hex[:8], "text": text, "t": int(time.time()),
                 "q": self._question_of(msg)}
@@ -156,9 +158,7 @@ class Pinned:
                     self._answer_question(x["q"], x["text"])
                 if say:
                     await say(f"✅ Delivered now to {self.label()}: «{x['text'][:60]}»")
-                    window = await say("…")
-                    if window is not None:
-                        await self.answer(window, x["text"])
+                    self.final_answer(say, x["text"])
             elif now - x.get("t", now) > KEEP_PENDING:
                 if say:
                     await say(f"❌ Gave up after a day — not delivered to {self.label()} "
@@ -299,6 +299,59 @@ def build_app(p: Pinned, token: str):
         owner & (filters.Document.ALL | filters.PHOTO | filters.VIDEO | filters.AUDIO), on_file))
     app.add_handler(MessageHandler(owner & (filters.TEXT | filters.CAPTION) & ~filters.COMMAND, on_text))
     return app
+
+
+FINAL_WAIT = 2 * 3600       # s: a turn longer than this gets no final here
+FINAL_POLL = 3.0
+
+
+def _norm(s: str) -> str:
+    return " ".join((s or "").split())
+
+
+def final_of(path: str | None, text: str) -> tuple[bool, str]:
+    """(done, Claude's text) of the turn `text` opened: the latest main-thread turn opener
+    typed by the owner with that text, and the replies after it until one ends the turn."""
+    if not path:
+        return False, ""
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, 2)
+            size = f.tell()
+            f.seek(max(0, size - 8 * 1024 * 1024))
+            lines = f.read().splitlines()
+    except OSError:
+        return False, ""
+    want = _norm(text)[:200]
+    start = None
+    for i in range(len(lines) - 1, -1, -1):
+        line = lines[i]
+        if b'"turnOrigin":"human"' not in line or b'"isSidechain":true' in line:
+            continue
+        try:
+            c = (json.loads(line).get("message") or {}).get("content")
+        except ValueError:
+            continue
+        if isinstance(c, list):
+            c = " ".join(x.get("text", "") for x in c if isinstance(x, dict))
+        if isinstance(c, str) and _norm(c)[:200] == want:
+            start = i
+            break
+    if start is None:
+        return False, ""
+    import tg_bridge as tb
+    texts, done = [], False
+    for line in lines[start + 1:]:
+        if b'"turnOrigin"' in line and b'"isSidechain":true' not in line:
+            break                                  # the next turn
+        r = tb._parse_record(line) if b'"assistant"' in line else None
+        if r is None:
+            continue
+        if r["text"]:
+            texts.append(r["text"])
+        if r["stop"] in tb.TERMINAL_STOPS:
+            done = True
+    return done, "\n".join(texts).strip()
 
 
 def streams_file(aid: str) -> str:
