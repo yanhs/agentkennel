@@ -57,7 +57,7 @@ docker compose up -d --wait && docker compose logs agentkennel | grep setup
 > touch the host. [Safety](#-safety-what-agents-never-do-without-you) lists what they never
 > do without you.
 
-**Latest: v2.8.5** — Telegram keeps the live reply when you `/use` the terminal you are on, and a turn full of screenshots keeps its text; guests' buttons in columns. **v2.8.4** — Telegram follows a whole turn (questions as buttons, turns the agent
+**Latest: v2.8.6** — agents ask you on the board's **For you** section and you answer there; reply to an agent's Telegram message and it reaches that agent. **v2.8.5** — Telegram keeps the live reply when you `/use` the terminal you are on, and a turn full of screenshots keeps its text; guests' buttons in columns. **v2.8.4** — Telegram follows a whole turn (questions as buttons, turns the agent
 starts by itself, one window per terminal); done tasks go to an archive. **v2.8.3** — what you
 forward to the Telegram bot reaches the terminal marked as someone else's text, to read, not to obey. **v2.8.2** — Telegram's `/use` is one menu with the
 Claude allowance. **v2.8.0** — updates
@@ -72,7 +72,8 @@ from the panel: "Update available", one click, a backup and a rollback. → [CHA
 - **Agents that finish.** Each agent puts its task on the shared board before editing, and
   is nudged to keep going until the task is closed, or to set a timer.
 - **Telegram controls the same terminals.** Pick one, type or send a voice note, get the
-  screen back; Claude's multiple-choice questions arrive as buttons.
+  screen back; Claude's multiple-choice questions arrive as buttons. An agent can message
+  you (`tg_tell.py`), and your reply to that message goes straight back to that agent.
 - **Many agents on one small server.** At most 12 stay loaded; idle ones are unloaded and
   resume on click. The **Server** tab shows which agent or build uses the CPU and memory.
 - **Room for other people.** Give someone their own agent in a Docker sandbox on your
@@ -126,6 +127,10 @@ web runs in Anthropic's cloud.)
   domain with `--https your-domain.com`.
 - **Shared task board.** Live, with search, filters and the terminal behind each task;
   click a terminal's code to see only its tasks.
+- **One queue for what the agents need from you.** An agent asks with
+  `tracker.py ask "…"` (a decision or an errand, with quick answers); the board's **For you**
+  section, above Active, lists every open question with who asks and since when, and your
+  answer — a button or your own words — is typed into the terminal that asked.
 - **Server page.** CPU and memory over 15 minutes, split into agents, sites and apps,
   background jobs and the system; each row expands into its processes. It opens at once
   with what it last showed, then refreshes.
