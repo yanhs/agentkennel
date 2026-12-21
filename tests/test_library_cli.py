@@ -14,7 +14,6 @@ default socket (claude-terminal*, cs-*) is never touched.
 import importlib.util
 import json
 import os
-import shlex
 import shutil
 import subprocess
 import sys
@@ -318,53 +317,12 @@ def test_pane_command_scrubs_claude_vars_and_sources_oauth(tmp_path):
         < cmd.index("/opt/claude")
 
 
-def test_pane_command_never_runs_the_topic_name(tmp_path):
-    """The name reaches claude only as the one argument after --name: never as shell code."""
+def test_pane_command_never_contains_the_topic_name(tmp_path):
     m = _mod()
     evil = "Taxes'; touch /tmp/pwned; echo \"$(id)\" `id` $HOME"
     e = {"id": "aaaaaaaa", "uuid": U1, "name": evil, "cwd": str(tmp_path)}
     cmd = m.pane_command(e, home="/home/u", claude_bin="/opt/claude")
-    words = shlex.split(cmd.split("exec ", 1)[1])
-    assert words[words.index("--name") + 1] == evil
-    assert "touch" not in words and "/tmp/pwned;" not in words
-    assert cmd.count("pwned") == 1
-
-
-# The session's name is the terminal's name on the dashboard (CEO 21.12.2026): other agents
-# address it by that name (SendMessage), and Claude's own title of the first question read
-# like a claim ("MIT license for ..."). Only --name is added: model and effort stay unset.
-
-def test_claude_is_named_after_the_terminal(tmp_path):
-    m = _mod()
-    e = {"id": "aaaaaaaa", "uuid": U1, "name": "SiteMaker", "cwd": str(tmp_path)}
-    argv = m.pane_argv(e, home=str(tmp_path / "h"), claude_bin="/opt/claude")
-    assert argv[argv.index("--name") + 1] == "SiteMaker"
-    assert not any(a.startswith(("--model", "--effort")) for a in argv)
-
-
-def test_the_name_is_cleaned_and_kept_short(tmp_path):
-    m = _mod()
-    for raw, want in [("  CEO\n\x1b[31m ", "CEO [31m"), ("a" * 200, "a" * 60),
-                      ("Café 💡 Watch\tdog", "Café 💡 Watch dog")]:
-        assert m.session_name({"id": "aaaaaaaa", "name": raw}, []) == want
-
-
-def test_no_name_no_flag(tmp_path):
-    m = _mod()
-    e = {"id": "aaaaaaaa", "uuid": U1, "name": " \n ", "cwd": str(tmp_path)}
-    assert "--name" not in m.pane_argv(e, home=str(tmp_path / "h"), claude_bin="/opt/claude")
-
-
-def test_two_terminals_with_one_name_get_their_codes(tmp_path):
-    """A message to «Shop» must never silently reach the other «Shop»."""
-    m = _mod()
-    a = {"id": "aaaaaaaa", "name": "Shop"}
-    b = {"id": "bbbbbbbb", "name": "shop "}
-    c = {"id": "cccccccc", "name": "Blog"}
-    lib = [a, b, c]
-    assert m.session_name(a, lib) == "Shop · aaaaaaaa"
-    assert m.session_name(b, lib) == "shop · bbbbbbbb"
-    assert m.session_name(c, lib) == "Blog"
+    assert "Taxes" not in cmd and "pwned" not in cmd and "$(id)" not in cmd
 
 
 def test_pane_command_rejects_a_bad_uuid_or_mismatched_id(tmp_path):

@@ -130,13 +130,13 @@ def has_no_effort_flag(cmd):
 # ── restore ─────────────────────────────────────────────────────────────────
 def test_ultracode_is_restored_on_resume(tmp_path):
     cmd = launch(tmp_path, [prompt("hi"), cmd_out(ULTRA), FILLER])
-    assert cmd.endswith(f"exec /opt/claude --resume {U1} --dangerously-skip-permissions --name x "
+    assert cmd.endswith(f"exec /opt/claude --resume {U1} --dangerously-skip-permissions "
                         f"{ULTRA_FLAG}"), cmd
 
 
 def test_max_is_restored_on_resume(tmp_path):
     cmd = launch(tmp_path, [cmd_out(MAX), FILLER])
-    assert cmd.endswith(f"--resume {U1} --dangerously-skip-permissions --name x --effort max"), cmd
+    assert cmd.endswith(f"--resume {U1} --dangerously-skip-permissions --effort max"), cmd
     assert "--settings" not in cmd
 
 
@@ -506,7 +506,7 @@ def test_ensure_starts_claude_with_ultracode_restored(deck):
     assert r.returncode == 0, r.stderr
     calls = wait_for(deck.calls)
     args = calls[0].split("|")[1]                                      # the fake claude's "$*"
-    assert args == f'--resume {U1} --dangerously-skip-permissions --name ultra --settings {{"ultracode":true}}'
+    assert args == f'--resume {U1} --dangerously-skip-permissions --settings {{"ultracode":true}}'
 
 
 def test_ensure_resumes_without_a_flag_after_a_saved_level(deck):
@@ -514,7 +514,7 @@ def test_ensure_resumes_without_a_flag_after_a_saved_level(deck):
     _deck_transcript(deck, e, [cmd_out(ULTRA), cmd_out(MEDIUM)])
     assert deck.cli("ensure", e["id"]).returncode == 0
     calls = wait_for(deck.calls)
-    assert calls[0].split("|")[1] == f"--resume {U2} --dangerously-skip-permissions --name medium"
+    assert calls[0].split("|")[1] == f"--resume {U2} --dangerously-skip-permissions"
 
 
 def test_pane_cmd_subcommand_shows_the_restored_flag(deck):
