@@ -70,6 +70,7 @@ import library_cli          # tmux socket choice, transcript path of a topic
 import convo_sync           # a terminal takes the number of its live conversation
 import tg_use_menu as um
 import tg_forwarded
+import tg_format             # request, answer and tools look different (per terminal)
 import tg_live               # one live reply window per terminal
 import tg_follow             # turns the agent starts by itself
 import tg_transcript         # the transcript, read as it grows
@@ -728,13 +729,13 @@ def _retry_after_secs(e) -> float:
     return ra.total_seconds() if hasattr(ra, "total_seconds") else float(ra)
 
 
-async def _safe_edit(message, text: str, reply_markup=None, retries: int = 0) -> bool:
+async def _safe_edit(message, text: str, reply_markup=None, retries: int = 0, **fmt) -> bool:
     """Edit a message, swallowing transient errors. On flood control (RetryAfter)
     with retries>0, WAIT the requested time and retry — so the FINAL reply is
     delivered even when a long stream tripped Telegram's edit rate limit."""
     for attempt in range(retries + 1):
         try:
-            await message.edit_text(text, reply_markup=reply_markup)
+            await message.edit_text(text, reply_markup=reply_markup, **fmt)
             _convo("EDIT-OK", text, f"kb={'1' if reply_markup else '0'}")
             return True
         except RetryAfter as e:
@@ -764,12 +765,12 @@ async def _safe_edit(message, text: str, reply_markup=None, retries: int = 0) ->
     return False
 
 
-async def _safe_send(bot, chat_id: int, text: str, retries: int = 0):
+async def _safe_send(bot, chat_id: int, text: str, retries: int = 0, **fmt):
     """Send a message, swallowing transient errors; wait+retry on flood control
     (RetryAfter) when retries>0 so a chunked final reply isn't lost to the limit."""
     for attempt in range(retries + 1):
         try:
-            m = await bot.send_message(chat_id, text)
+            m = await bot.send_message(chat_id, text, **fmt)
             _convo("SEND-OK", text, f"chat={chat_id}")
             return m
         except RetryAfter as e:
@@ -1431,14 +1432,61 @@ def _live_edit_interval(elapsed: float) -> float:
     return 15.0
 
 
+HTML = {"parse_mode": "HTML"}
+
+
+async def _edit_look(message, plain: str, markup: str, retries: int = 0) -> bool:
+    """The new look; if Telegram refuses the markup (or anything else), the same as text."""
+    if await _safe_edit(message, markup, retries=retries, **HTML):
+        return True
+    _convo("EDIT-PLAIN", "markup refused, sending as text", "")
+    return await _safe_edit(message, plain, retries=retries)
+
+
+async def _send_look(bot, chat_id: int, plain: str, markup: str, retries: int = 0):
+    m = await _safe_send(bot, chat_id, markup, retries=retries, **HTML)
+    if m is None:
+        _convo("SEND-PLAIN", "markup refused, sending as text", f"chat={chat_id}")
+        m = await _safe_send(bot, chat_id, plain, retries=retries)
+    return m
+
+
+def _keep_look(aid: str):
+    """The edit for a stopped window ("continued below"): in the terminal's look."""
+    if not aid or not tg_format.on(aid):
+        return _safe_edit
+
+    async def edit(message, text: str, **k) -> bool:
+        return await _edit_look(message, text, tg_format.fit(text))
+    return edit
+
+
 async def _post_final(message, text: str, aid: str) -> None:
     final = cap_reply(text) if text else "(agent finished with no text reply)"
     log.info("OUT #%s reply chars=%d preview=%r", aid, len(final), final[:160])
+    if text and tg_format.on(aid):
+        looks = tg_format.parts(final)
+        await _edit_look(message, *looks[0], retries=3)
+        for plain, markup in looks[1:]:
+            await _send_look(message.get_bot(), message.chat_id, plain, markup, retries=3)
+        return
     parts = chunk(final) or ["(empty)"]
     # retries>0: the final reply MUST land even if the stream tripped flood control
     await _safe_edit(message, parts[0], retries=3)
     for p in parts[1:]:
         await _safe_send(message.get_bot(), message.chat_id, p, retries=3)
+
+
+async def _live_look(message, shown: str) -> None:
+    """A live edit in the new look; markup Telegram refuses goes as text. Flood control
+    and other errors reach the caller, as a plain edit's do."""
+    try:
+        await message.edit_text(tg_format.fit(shown), **HTML)
+    except BadRequest as e:
+        if "not modified" in str(e).lower():
+            return
+        _convo("EDIT-PLAIN", f"{type(e).__name__}: {e}", "live")
+        await message.edit_text(shown)
 
 
 async def stream_live(message, session: str, path: str | None, baseline: set[str],
@@ -1523,7 +1571,10 @@ async def stream_live(message, session: str, path: str | None, baseline: set[str
             if (shown != last_shown and now >= flood_until
                     and now - last_edit_t >= _live_edit_interval(now - start)):
                 try:
-                    await message.edit_text(shown)
+                    if tg_format.on(aid):
+                        await _live_look(message, shown)
+                    else:
+                        await message.edit_text(shown)
                     _convo("EDIT-OK", shown, "live")
                     tg_live.note_shown(session, shown)
                     last_shown = shown
@@ -1643,7 +1694,7 @@ async def auto_read(send, aid: str, chat_id: int, new: bool = False) -> None:
     the one that keeps updating (owner, 18.12.2026)."""
     session = await asyncio.to_thread(session_for, aid)
     if session and tg_live.running(session) is not None:
-        moved = await tg_live.move_below(session, send, _safe_edit)
+        moved = await tg_live.move_below(session, send, _keep_look(aid))
         if moved is not None:
             msg, e = moved
             _convo("AUTO-READ-LIVE", e.last, f"{aid}: the live reply moved below")
@@ -2538,7 +2589,7 @@ async def _deliver_to_terminal(reply_to, chat_id: int, text: str) -> None:
         await asyncio.to_thread(board_asks.answered_in_telegram, reply_to, text, OWNER_ID)
     # 03.12.2026: a reply already streaming for this terminal (the message joined its turn)
     # → one window: the old one says "continued below", this one covers the whole turn
-    prev = await tg_live.take_over(session, _safe_edit)
+    prev = await tg_live.take_over(session, _keep_look(cur))
     if prev is not None:
         baseline = prev.baseline
         ut = prev.user_text or ut
@@ -2727,7 +2778,7 @@ async def _follow_tick(bot, chat_id: int) -> None:
         old = await asyncio.to_thread(session_for, mem.aid)
         e = tg_live.running(old) if old else None
         if e is not None and not e.user_text:      # a followed turn of the old terminal
-            await tg_live.take_over(old, _safe_edit)
+            await tg_live.take_over(old, _keep_look(mem.aid))
     if not aid:
         return
     session = await asyncio.to_thread(session_for, aid)
