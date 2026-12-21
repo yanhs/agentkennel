@@ -1887,6 +1887,10 @@ def test_dark_look_is_unchanged(browser, site):
     ctx, pg = _open_themed(browser, site, api)
     try:
         pg.click("#tMenu")
+        # a card's background fades in (transition 0.12s): read the colours once it has
+        # settled, not halfway (a busy machine read 0.06 instead of 0.07)
+        pg.wait_for_function("() => document.querySelector('.card.sel').getAnimations()"
+                             ".every(a => a.playState !== 'running')", timeout=3000)
         got = {k: _css(pg, *k) for k in DARK}
         assert got == DARK
     finally:
