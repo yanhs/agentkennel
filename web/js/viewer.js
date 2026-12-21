@@ -220,7 +220,13 @@ function openFrame(path, plain) {
   enablePasteImage(f);
   suppressContextMenu(f);
   const doFocus = () => { try { f.focus(); f.contentWindow?.focus(); } catch(e) {} };
-  f.addEventListener('load', doFocus);
+  // the loaded terminal takes the keyboard — unless the user has since put it elsewhere
+  // (the ⋯ menu, a dialog, a field): a late load must not pull focus out from under them
+  const opener = document.activeElement;
+  f.addEventListener('load', () => {
+    const a = document.activeElement;
+    if (!a || a === document.body || a === opener || a === f) doFocus();
+  });
   f.addEventListener('mousedown', doFocus);
   _frameFocus = doFocus;
 }

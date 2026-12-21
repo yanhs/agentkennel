@@ -134,8 +134,11 @@ def test_start_a_stopped_one(page, svc):
 def test_log_opens_under_the_row_as_text(page):
     rows(page)
     page.click('#services .svc[data-name="web"] button[data-act="log"]')
-    page.wait_for_selector('#services .svc[data-name="web"] pre.svc-log')
-    text = page.inner_text('#services .svc[data-name="web"] pre.svc-log')
+    # the block appears at once with "Loading…"; the lines land when /api/services/log answers
+    log = '#services .svc[data-name="web"] pre.svc-log'
+    page.wait_for_function("sel => { const p = document.querySelector(sel);"
+                           " return p && p.textContent !== 'Loading…'; }", arg=log)
+    text = page.inner_text(log)
     assert "web: line 29" in text and "<b>not html</b>" in text
     shot(page, "server-services-log.png")
     page.click('#services .svc[data-name="web"] button[data-act="log"]')

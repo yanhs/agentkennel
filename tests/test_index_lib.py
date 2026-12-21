@@ -1393,20 +1393,24 @@ def test_account_menu_opens_and_closes(page):
 
 
 def test_account_menu_keyboard(page):
+    # An invariant, not the menu's order: Enter puts focus on the first item, ArrowDown
+    # walks every visible item in the order they are drawn and wraps, ArrowUp wraps back,
+    # Tab out closes. Items come and go (Theme, Update…) without touching this test.
     page.click(row("dddd0004") + " .proj")
     page.focus("#tMenu")
     page.keyboard.press("Enter")
     assert _menu_open(page)
-    assert page.evaluate("document.activeElement.id") == "tTg"   # focus moves into the menu
-    page.keyboard.press("ArrowDown")
-    assert page.evaluate("document.activeElement.id") == "tChpw"
-    page.keyboard.press("ArrowDown")
-    assert page.evaluate("document.activeElement.id") == "tTheme"
-    page.keyboard.press("ArrowDown")
-    page.keyboard.press("ArrowDown")                            # wraps
-    assert page.evaluate("document.activeElement.id") == "tTg"
+    items = page.eval_on_selector_all(
+        "#tMenuList [role=menuitem]", "els => els.filter(e => e.offsetParent !== null).map(e => e.id)")
+    assert len(items) >= 2 and all(items), items         # every item has an id to be found by
+    active = lambda: page.evaluate("document.activeElement.id")  # noqa: E731
+    walked = [active()]                                         # focus moves into the menu
+    for _ in items:
+        page.keyboard.press("ArrowDown")
+        walked.append(active())
+    assert walked == items + items[:1], walked                  # each one once, then wraps
     page.keyboard.press("ArrowUp")
-    assert page.evaluate("document.activeElement.id") == "tLogout"
+    assert active() == items[-1]                                # and wraps back
     page.keyboard.press("Tab")                                  # leaving the menu closes it
     assert not _menu_open(page)
 

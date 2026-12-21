@@ -1011,11 +1011,14 @@ def test_restart_with_a_reconnecting_tab_ends_with_one_claude(rs):
     sid = _rs_seed(rs)
     old = _ensure(rs, sid)
     stop = threading.Event()
+    # ttyd gives its child TERM=xterm-256color (its -T default); under a runner TERM is often
+    # "dumb" or unset, and tmux attach then refuses ("terminal does not support clear")
+    tab_env = {**os.environ, "TERM": "xterm-256color"}
 
     def tab():
         while not stop.is_set():
             p = subprocess.Popen(["script", "-qfc", f"bash {TERMINAL_DIR / 'open-session.sh'} {sid}",
-                                  "/dev/null"], stdin=subprocess.PIPE,
+                                  "/dev/null"], stdin=subprocess.PIPE, env=tab_env,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             rs.procs.append(p)
             while p.poll() is None and not stop.is_set():
