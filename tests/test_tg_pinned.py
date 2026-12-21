@@ -171,6 +171,27 @@ def test_a_pinned_terminal_speaks_through_its_own_bot(pins):
     assert "SECRET" not in out
 
 
+def test_its_own_bot_says_just_the_text(pins):
+    """The bot belongs to one terminal: any message to it reaches that terminal, so no
+    "reply to answer" line and no terminal header (owner 21.12: "what is the point?")."""
+    s = Sender()
+    tg_tell.tell(A, "summary of the day", sender=s, lib_file=pins.lib)
+    assert s.sent[0][1] == "summary of the day"
+
+
+def test_the_bridge_bot_still_says_who_and_how_to_answer(pins):
+    s = Sender()
+    tg_tell.tell(B, "hello", sender=s, lib_file=pins.lib)
+    assert s.sent[0][1].startswith(tg_notices.HEAD) and "Reply to this message" in s.sent[0][1]
+
+
+def test_a_long_message_fits_telegram_even_when_it_falls_back(pins):
+    s = Sender(dead={"777:PIN-SECRET"})
+    code, _ = tg_tell.tell(A, "x" * 9000, sender=s, lib_file=pins.lib)
+    assert code == 0 and all(len(t.encode("utf-16-le")) // 2 <= 4096 for _, t in s.sent)
+    assert "".join(t for _, t in s.sent).count("x") == 9000
+
+
 def test_other_terminals_keep_the_bridge_bot(pins):
     s = Sender()
     code, _ = tg_tell.tell(B, "hello", sender=s, lib_file=pins.lib)
@@ -183,6 +204,7 @@ def test_when_its_bot_is_down_the_bridge_bot_carries_it_marked(pins):
     code, out = tg_tell.tell(A, "urgent", sender=s, lib_file=pins.lib)
     assert code == 0 and [t for t, _ in s.sent] == ["555:BRIDGE-SECRET"]
     assert "own bot did not answer" in s.sent[0][1]
+    assert "Reply to this message" in s.sent[0][1]           # in the shared chat, it says who
     assert tg_notices.author(CHAT, 101) == A                 # answerable in the bridge chat
 
 

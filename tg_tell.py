@@ -73,8 +73,8 @@ def label_of(aid: str, lib_file: str | None = None) -> str | None:
     return f"«{name}» · {e['id']}"
 
 
-def parts(text: str) -> list[str]:
-    return [text[i:i + PART] for i in range(0, len(text), PART)] or [""]
+def parts(text: str, size: int = PART) -> list[str]:
+    return [text[i:i + size] for i in range(0, len(text), size)] or [""]
 
 
 def send(token: str, chat: str, text: str, api_base: str = "") -> int | None:
@@ -109,10 +109,12 @@ def tell(aid: str, text: str, qid: str | None = None, sender=None, store=None,
     token, owner, api_base = settings()
     if not token or not owner:
         return 2, "tg_tell: TG_BRIDGE_TOKEN / TG_BRIDGE_OWNER are not set"
-    chunks = parts(tg_notices.notice_text(label, text))
-    # a terminal with a bot of its own (tg_pins) speaks through it; when that bot does not
-    # answer, the rest goes through the bridge's bot, marked, so nothing is lost
+    # a terminal with a bot of its own (tg_pins) speaks through it, the text alone: that bot
+    # has one terminal, so who it is and "reply to answer" say nothing. When that bot does not
+    # answer, the rest goes through the bridge's bot, marked and headed, so nothing is lost
     pin_token = tg_pins.token(aid, registry)
+    # (own-bot parts are cut shorter: one may yet go out headed, through the bridge's bot)
+    chunks = parts(text, PART - 300) if pin_token else parts(tg_notices.notice_text(label, text))
     pin_ids, ids, via = [], [], ""
     for part in chunks:
         mid = None
@@ -122,7 +124,8 @@ def tell(aid: str, text: str, qid: str | None = None, sender=None, store=None,
                 pin_ids.append(mid)
                 continue
             via = "the terminal's own bot did not answer, so the main bot"
-            part = f"⚠️ ({via})\n{part}"[:PART + 100]
+        if pin_token:
+            part = f"⚠️ ({via})\n" + tg_notices.notice_text(label, part)
         mid = sender(token, owner, part, api_base)
         if mid is None:
             break
