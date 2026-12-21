@@ -5,8 +5,8 @@
   tracker.py asks                       open and answered questions
   tracker.py ask-close <id> [--note "..."]   the asker withdraws its question
 
-The asking terminal is the one this runs in (library_cli.pane_session()); outside a terminal
-of the dashboard, --from names it. With neither the question is refused: its answer would
+The asking terminal is --from when given (as in tg_tell.py), else the one this runs in
+(library_cli.pane_session()). With neither the question is refused: its answer would
 have nowhere to go. --tg also sends it to the owner in Telegram (tg_tell); his reply there is
 typed into the asker by the bridge and marks the question answered.
 """
@@ -26,7 +26,7 @@ def add_parsers(sub) -> None:
     p.add_argument("--kind", default="decision", choices=asks.KINDS)
     p.add_argument("--options", default="", help='quick answers, "|" between: "yes|no"')
     p.add_argument("--task", default=None, help="the task this is about")
-    p.add_argument("--from", dest="aid", default="", help="the asking terminal (outside one)")
+    p.add_argument("--from", dest="aid", default="", help="the asking terminal (default: the one this runs in)")
     p.add_argument("--tg", action="store_true", help="also send it to the owner in Telegram")
     sub.add_parser("asks", help="open and answered questions")
     p = sub.add_parser("ask-close", help="withdraw a question")
@@ -36,7 +36,7 @@ def add_parsers(sub) -> None:
 
 def _asker(a) -> str:
     import library_cli
-    return (library_cli.pane_session() or a.aid or "").strip()
+    return (a.aid or library_cli.pane_session() or "").strip()
 
 
 def _tg_text(q: dict) -> str:
