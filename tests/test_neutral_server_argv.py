@@ -135,7 +135,7 @@ def test_the_server_ensure_starts_has_no_kill_words_on_its_command_line(deck):
     # claude still runs in the topic's own folder, with its flags
     sid, args, cwd, leaked = wait_for(deck.calls)[0].split("|")
     assert (sid, cwd, leaked) == ("aaaaaaaa", str(work), "")
-    assert args == f"--session-id {U1} --dangerously-skip-permissions"
+    assert args == f"--session-id {U1} --dangerously-skip-permissions --name A"
 
 
 def test_the_server_the_cmd_line_starts_has_no_kill_words_either(deck):
@@ -398,7 +398,7 @@ def test_the_pane_runs_claude_with_its_flags_env_and_rc(deck):
     assert deck.cli("ensure", e["id"]).returncode == 0
     sid, args, cwd, leaked = wait_for(deck.calls)[0].split("|")
     assert sid == "aaaaaaaa" and cwd == str(deck.work) and leaked == ""
-    assert args == f'--resume {U1} --dangerously-skip-permissions --settings {{"ultracode":true}}'
+    assert args == f'--resume {U1} --dangerously-skip-permissions --name ultra --settings {{"ultracode":true}}'
     assert (deck.home / "rc-pwd").read_text().strip() == str(deck.work)   # rc runs in the folder
     # tmux was handed the launcher; the pane's process is claude itself now (exec)
     start = pane(deck, "cs-aaaaaaaa", "#{pane_start_command}")

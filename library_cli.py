@@ -69,6 +69,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import unicodedata
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -543,11 +544,43 @@ def checked_entry(e):
     return sid, u
 
 
-def pane_argv(e, home=None, claude_bin=None):
+NAME_MAX = 60
+
+
+def _plain(name) -> str:
+    """A dashboard name as one plain line: control characters out, spaces collapsed."""
+    text = "".join(" " if unicodedata.category(c).startswith("C") else c for c in str(name or ""))
+    return " ".join(text.split())
+
+
+def session_name(e, entries) -> str:
+    """The name Claude gets with --name: the terminal's name on the dashboard, so that
+    other agents address it by it (SendMessage) and Claude does not title it with its
+    first question (CEO 21.12.2026). Cleaned, at most NAME_MAX characters; when another
+    terminal has the same name, both get their code, so a message never lands on the
+    wrong one. "" when the name is empty."""
+    own = _plain(e.get("name"))[:NAME_MAX].strip()
+    if not own:
+        return ""
+    twins = [x for x in entries if x is not e and x.get("id") != e.get("id")
+             and _plain(x.get("name"))[:NAME_MAX].strip().casefold() == own.casefold()]
+    return f"{own} · {e['id']}" if twins else own
+
+
+def _dashboard_entries():
+    try:
+        return library.load(library.LIB_FILE).get("sessions", [])
+    except Exception:          # no registry, or a broken one: name without the check
+        return []
+
+
+def pane_argv(e, home=None, claude_bin=None, entries=None):
     """claude's command line for the topic: [claude, --resume|--session-id, uuid,
-    --dangerously-skip-permissions, the session's own effort…]. Built only from
-    checked pieces: a strict uuid that starts with the 8-hex id, the claude path and
-    fixed flags — never the topic name. A resumed conversation keeps its own
+    --dangerously-skip-permissions, --name <name>, the session's own effort…]. Built
+    from checked pieces: a strict uuid that starts with the 8-hex id, the claude path,
+    fixed flags, and the terminal's name as ONE argument after --name (bin/pane runs
+    these as data, never as shell code). Only --name: model and effort are still never
+    set here (owner: a bare --resume); a resumed conversation keeps its own
     session-only effort (effort_flags). The claude path is found here, in the
     caller's environment (CLAUDE_BIN, PATH), as the pane's may not have it."""
     _, u = checked_entry(e)
@@ -557,7 +590,8 @@ def pane_argv(e, home=None, claude_bin=None):
     transcript = transcript_path(home, effective_cwd(e), u)
     have = os.path.isfile(transcript)
     flag = "--resume" if have else "--session-id"
-    return [claude, flag, u, "--dangerously-skip-permissions",
+    name = session_name(e, _dashboard_entries() if entries is None else entries)
+    return [claude, flag, u, "--dangerously-skip-permissions", *(("--name", name) if name else ()),
             *(effort_flags(transcript) if have else ())]
 
 
