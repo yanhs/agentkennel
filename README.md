@@ -188,8 +188,10 @@ and seconds show it is still working.
 
 ### Docker sandbox — agents stay inside a container
 
-You need Docker (no Docker yet: `curl -fsSL https://get.docker.com | sh`, then
-`sudo usermod -aG docker $USER` and log in again) and one free TCP port (`8765`, or
+You need Docker with Compose v2, i.e. `docker compose version` works (no Docker yet:
+`curl -fsSL https://get.docker.com | sh`, then `sudo usermod -aG docker $USER` and log in
+again; Docker from Ubuntu's own packages needs `sudo apt install docker-compose-v2` too) and
+one free TCP port (`8765`, or
 `AGENTKENNEL_PORT=9000`) open in your firewall. Docker-published ports bypass `ufw`.
 
 ```bash
