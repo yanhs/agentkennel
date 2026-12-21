@@ -26,20 +26,27 @@ browser tab or Telegram, close the tab, and they keep working.
 
 <sub>demo data</sub>
 
+**Before you start**
+
+- An Ubuntu 22.04 / 24.04 or Debian 12 VPS with systemd (anything else: the Docker sandbox below).
+- A user with sudo. Only root? The installer offers to create one (`deck`); then `su - deck`
+  and run the command again.
+- Ports 80 and 443 (and 8765, for the fallback link) open in your **provider's** firewall /
+  security group, in the cloud panel, not only on the machine. On AWS, GCP, Oracle and Azure
+  they start closed. (This follows from how cloud providers work; not yet measured on a real VPS.)
+- A domain, or nothing: you get a free `<your-ip>.sslip.io` name.
+- Your own Claude login: a Pro/Max subscription or an API key.
+- `curl` (`sudo apt install -y curl` on a minimal image).
+
 ```bash
-curl -fsSL https://raw.githubusercontent.com/yanhs/agentkennel/master/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/yanhs/agentkennel/master/install.sh -o install.sh && bash install.sh
 # → prints a one-time link: https://<your-ip-with-dashes>.sslip.io/login?setup=…
 #   open it and set your password there
 ```
 
-Run it as a normal user with sudo; it refuses to run as root. On a root-only VPS:
-`adduser deck && usermod -aG sudo deck`, then log in as deck (or set
-`AGENTKENNEL_ALLOW_ROOT=1`, and the agents run as root). Want to read it first?
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/yanhs/agentkennel/master/install.sh -o install.sh && less install.sh
-bash install.sh
-```
+The command saves `install.sh` first, so you can read it before running it, and a failed
+download stops loudly instead of silently doing nothing. Installing as root on purpose:
+`AGENTKENNEL_ALLOW_ROOT=1` (the agents then run as root).
 
 Or keep the agents inside a container:
 
@@ -149,19 +156,30 @@ web runs in Anthropic's cloud.)
 
 ### On your server — agents get the whole server
 
-Ubuntu 22.04 / 24.04 or Debian 12, x86_64 or aarch64. Anything else stops without changes
-and points you to the Docker sandbox.
+Ubuntu 22.04 / 24.04 or Debian 12, x86_64 or aarch64, with systemd. Anything else stops
+without changes and points you to the Docker sandbox. See **Before you start** at the top
+for the ports and the user.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/yanhs/agentkennel/master/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/yanhs/agentkennel/master/install.sh -o install.sh && bash install.sh
 ```
+
+It shows one line per step (apt and npm output goes to `~/.cache/agentkennel/install.log`;
+a failed step shows the end of it). Getting the certificate can take up to 2 minutes; dots
+and seconds show it is still working.
 
 1. At the end the installer prints the address and a **one-time setup link**,
    `https://<host>/login?setup=<token>`. Only that link can set the password, so a stranger
    who finds the fresh server first can't. Lost it? Run the install command again.
+   If the link uses `:8765` and doesn't open, allow TCP 8765 in your provider's firewall.
 2. Open it and set your password.
 3. Open the "Getting started" terminal it made (or press **＋ New**; it opens in
-   `~/projects`), sign in to Claude once, give the agent a task.
+   `~/projects`) and sign in to Claude once:
+   - pick how to log in: your Claude account (Pro/Max subscription) or an API key;
+   - open the link it prints (select it with the mouse to copy) and sign in there;
+   - paste the code it shows back into the terminal (Ctrl+V) and press Enter.
+
+   Every terminal reuses the login. Then give the agent a task.
 
 - **HTTPS by default, no domain needed.** Ports 80 and 443 free → a trusted certificate for
   `https://<your-ip-with-dashes>.sslip.io`. Only 443 taken → the same on `:8443`. Otherwise a
@@ -328,7 +346,7 @@ ends with one command, `~/agentkennel/guests/install.sh` (run it as yourself, no
 it asks for your password itself).
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/yanhs/agentkennel/master/install.sh | bash -s -- --guests
+curl -fsSL https://raw.githubusercontent.com/yanhs/agentkennel/master/install.sh -o install.sh && bash install.sh --guests
 ```
 
 Before the first guest:

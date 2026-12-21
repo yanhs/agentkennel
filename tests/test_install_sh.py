@@ -111,7 +111,7 @@ class Box:
         self.sys = self.root / "sysbin"
         self.log = self.root / "calls.log"
         for d in (self.repo, self.home, self.bin, self.sys, self.root / "tmp",
-                  self.root / "tmux", self.root / "systemd"):
+                  self.root / "tmux", self.root / "systemd", self.root / "run-systemd"):
             d.mkdir(parents=True, exist_ok=True)
         self.script = self.repo / "install.sh"
         shutil.copy2(SOURCE, self.script)
@@ -152,6 +152,8 @@ class Box:
              "TMPDIR": str(self.root / "tmp"), "TMUX_TMPDIR": str(self.root / "tmux"),
              "SHIM_LOG": str(self.log), "SANDBOX": str(self.root), "LANG": "C.UTF-8",
              "AGENTKENNEL_SYSTEMD_DIR": str(self.root / "systemd"),
+             # the machine runs systemd (/run/systemd/system exists): the box's own marker
+             "AGENTKENNEL_SYSTEMD_RUN": str(self.root / "run-systemd"),
              "AGENTKENNEL_OS_RELEASE": self.os_release("ubuntu-24.04"),
              "AGENTKENNEL_PUBLIC_IP": "203.0.113.7", **self.ports}
         e.update({k: str(v) for k, v in extra.items()})

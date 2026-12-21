@@ -3,8 +3,9 @@
 # they run as you, with your sudo, so they can install packages, databases, nginx,
 # HTTPS, Docker… exactly like you at the keyboard. Use a dedicated VPS, not your laptop.
 #
-#   curl -fsSL https://raw.githubusercontent.com/yanhs/agentkennel/master/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/yanhs/agentkennel/master/install.sh -o install.sh && bash install.sh
 #   ./install.sh                 (from a clone: installs that clone as it is)
+# (`curl … | bash` works too, but ends with exit 0 when curl is missing or the download fails)
 #
 # HTTPS is the default — the dashboard password never travels in clear text:
 #   ports 80 + 443 free → https://<your-ip-with-dashes>.sslip.io (a free name that resolves
@@ -28,8 +29,13 @@
 #   --uninstall      stop and remove the services (terminals, board, password stay)
 #   --purge          with --uninstall: also delete ~/agentkennel and its data
 #
-# Supported: Ubuntu 22.04 / 24.04, Debian 12 — x86_64 or aarch64. Anything else: the
-# Docker sandbox (docker compose up -d), which runs anywhere Docker does.
+# Supported: Ubuntu 22.04 / 24.04, Debian 12 — x86_64 or aarch64, with systemd. Anything
+# else stops before changing anything and points to the Docker sandbox (docker compose up
+# -d), which runs anywhere Docker does. Run as root, it offers to create a user with sudo
+# (only on a yes typed at the terminal) and says how to go on as that user.
+#
+# apt and npm write to a log (~/.cache/agentkennel/install.log); the screen gets one line
+# per step, and the end of the log when a step fails.
 #
 # What it installs: apt packages (tmux, python3, git, curl, …), ttyd + Caddy (release
 # binaries in /usr/local/bin), Node.js 22 (NodeSource, only if no Node 18+ is present),
@@ -62,7 +68,9 @@
 # readiness probe then skips verification), AGENTKENNEL_ACME_CA=<directory url>,
 # AGENTKENNEL_CERT_WAIT=<s> (default 120), AGENTKENNEL_CERT_POLL=<s> (default 3),
 # AGENTKENNEL_HTTP_PORT / AGENTKENNEL_HTTPS_PORT (the ports checked, default 80 / 443),
-# AGENTKENNEL_ALT_PORT (HTTPS when 443 is taken, default 8443).
+# AGENTKENNEL_ALT_PORT (HTTPS when 443 is taken, default 8443), AGENTKENNEL_SYSTEMD_RUN
+# (exists when systemd runs, default /run/systemd/system), AGENTKENNEL_TTY (a file read
+# instead of /dev/tty for the questions), AGENTKENNEL_INSTALL_LOG (apt / npm output).
 # Every AGENTKENNEL_<X> is also read as AGENTDECK_<X>, its name before v2.1.0 (the new
 # name wins): ${AGENTKENNEL_X:-${AGENTDECK_X:-default}}.
 set -Eeuo pipefail
@@ -84,6 +92,9 @@ UNITS="agentkennel-status.service agentkennel-tasks.service agentkennel-sessions
 OLD_UNITS="${UNITS//agentkennel-/agentdeck-}"
 # the units that run (the reaper .service is started by its timer)
 RUN_UNITS="agentkennel-status.service agentkennel-tasks.service agentkennel-sessions.service agentkennel-caddy.service agentkennel-reaper.timer agentkennel-services.service"
+INSTALL_URL="https://raw.githubusercontent.com/yanhs/agentkennel/master/install.sh"
+SYSTEMD_RUN="${AGENTKENNEL_SYSTEMD_RUN:-/run/systemd/system}"
+LOG="${AGENTKENNEL_INSTALL_LOG:-${XDG_CACHE_HOME:-$HOME/.cache}/agentkennel/install.log}"
 SANDBOX_HINT="git clone https://github.com/yanhs/agentkennel && cd agentkennel && docker compose up -d"
 CERT_WAIT="${AGENTKENNEL_CERT_WAIT:-${AGENTDECK_CERT_WAIT:-120}}"
 CERT_POLL="${AGENTKENNEL_CERT_POLL:-${AGENTDECK_CERT_POLL:-3}}"
@@ -501,7 +512,7 @@ HTTPS by default: a free Let's Encrypt certificate on https://<ip>.sslip.io when
 80/443 are free, the same on :8443 when only 443 is taken, otherwise a self-signed one on
 :8765 (the browser warns once).
 
-  curl -fsSL https://raw.githubusercontent.com/yanhs/agentkennel/master/install.sh | bash
+  curl -fsSL https://raw.githubusercontent.com/yanhs/agentkennel/master/install.sh -o install.sh && bash install.sh
   ./install.sh [options]          (from a clone)
 
   --yes, -y          never ask anything (sudo must work without a password)
@@ -523,7 +534,9 @@ Env: AGENTKENNEL_GUARDS=0 (no guard hooks), CLAUDE_CODE_VERSION=<ver|latest>,
      AGENTKENNEL_DIR (default ~/agentkennel), AGENTKENNEL_PORT (default 8765),
      AGENTKENNEL_ALLOW_ROOT=1 (install as root — agents then run as root).
      (AGENTDECK_* — the names before v2.1.0 — work too.)
-Supported: Ubuntu 22.04 / 24.04, Debian 12 (x86_64, aarch64).
+Supported: Ubuntu 22.04 / 24.04, Debian 12 (x86_64, aarch64), with systemd. As root it
+offers to create a user with sudo and says how to go on as that user.
+apt / npm output goes to ~/.cache/agentkennel/install.log
 EOF
 }
 
@@ -567,6 +580,70 @@ EOF
   exit 1
 }
 
+refuse_no_systemd() {
+  cat >&2 <<EOF
+
+This machine has no systemd (a container, LXC, WSL without systemd…), and AgentKennel
+runs as systemd services — nothing was changed.
+
+Use the Docker sandbox instead (runs anywhere Docker does):
+  $SANDBOX_HINT
+EOF
+  exit 1
+}
+
+# apt / npm talk a lot: their output goes to $LOG, the screen keeps one line per step.
+# On a failure: the last lines of the log and where it is.
+quiet() {
+  local rc=0
+  mkdir -p "$(dirname "$LOG")"
+  printf '\n$ %s\n' "$*" >>"$LOG"
+  "$@" >>"$LOG" 2>&1 </dev/null || rc=$?
+  [ "$rc" = 0 ] && return 0
+  printf '\nfailed (exit %s): %s\nThe last lines of %s:\n' "$rc" "$*" "$LOG" >&2
+  tail -n 25 "$LOG" | sed 's/^/  /' >&2
+  return "$rc"
+}
+
+apt_get() { quiet $SUDO env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 "$@"; }
+
+# Run as root: offer a user with sudo to install as — only on a yes typed at the terminal
+# (curl | bash: stdin is the script, so the answer comes from /dev/tty). No terminal,
+# --yes / --check / --uninstall / --reset-password, or any other answer: it returns and the
+# caller refuses as before. The new user gets a password for sudo, no passwordless sudo.
+offer_user() {
+  local tty="${AGENTKENNEL_TTY:-${AGENTDECK_TTY:-/dev/tty}}" ans="" user="" args=""
+  [ "$YES$CHECK$UNINSTALL$RESET_PW" = 0000 ] || return 0
+  { exec 3<"$tty"; } 2>/dev/null || return 0    # one open: the answers are read in turn
+  printf '\nYou are root, and the agents would run as root too. Create a user with sudo\n' >&2
+  printf 'for AgentKennel now (you set its password) and install as that user? [y/N] ' >&2
+  read -r ans <&3 || ans=""
+  case "$ans" in [yY]|[yY][eE][sS]) ;; *) exec 3<&-; return 0 ;; esac
+  printf 'Name of the new user [deck]: ' >&2
+  read -r user <&3 || user=""
+  user="${user:-deck}"
+  printf '%s\n' "$user" | grep -Eqx '[a-z_][a-z0-9_-]{0,31}' \
+    || die "\"$user\" is not a user name (lowercase letters, digits, - and _). Nothing was changed."
+  if getent passwd "$user" >/dev/null 2>&1; then
+    say "User $user already exists — left as it is (no sudo yet? usermod -aG sudo $user)."
+  else
+    if ! command -v sudo >/dev/null 2>&1; then
+      say "installing sudo"; apt_get update -q; apt_get install -y -q sudo
+    fi
+    useradd -m -s /bin/bash -G sudo "$user" || die "could not create the user $user"
+    say "Created $user (in the sudo group). Now set $user's password — sudo asks for it:"
+    passwd "$user" <&3 || die "no password set for $user. Set one (passwd $user), then: su - $user"
+  fi
+  [ "${#ARGS[@]}" = 0 ] || args="$(printf ' %q' "${ARGS[@]}")"
+  cat <<EOF
+
+Now go on as $user — two commands:
+  su - $user
+  curl -fsSL $INSTALL_URL -o install.sh && bash install.sh$args
+EOF
+  exit 0
+}
+
 on_error() {
   local rc=$? line=$1 cmd=$2
   # inside $(…) or a pipeline part: just pass the failure up — the caller decides
@@ -592,9 +669,12 @@ preflight() {
   os="$(detect_os)" || refuse_unsupported "$(os_name) ($arch)"
   ttyd_asset "$arch" >/dev/null || refuse_unsupported "$(os_name) on a $arch CPU"
   ARCH="$arch" OS="$os"
+  [ -d "$SYSTEMD_RUN" ] || refuse_no_systemd
 
   if [ "$(id -u)" = 0 ]; then
     if [ "${AGENTKENNEL_ALLOW_ROOT:-${AGENTDECK_ALLOW_ROOT:-}}" != 1 ]; then
+      SUDO=""
+      offer_user          # returns only when not taken up: then the refusal, as before
       cat >&2 <<'EOF'
 error: you are running this as root. The agents would run as root as well — nothing
 between them and the machine, not even sudo. Run it as a normal user who has sudo:
@@ -778,10 +858,9 @@ apt_install() {  # only what is missing; apt waits for a lock (a fresh VPS runs 
     dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed" || missing+=("$p")
   done
   [ "${#missing[@]}" = 0 ] && { say "already installed: $*"; return 0; }
-  say "installing: ${missing[*]}"
-  $SUDO env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 update -q
-  $SUDO env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y -q \
-    --no-install-recommends "${missing[@]}"
+  say "installing: ${missing[*]} (output: $LOG)"
+  apt_get update -q
+  apt_get install -y -q --no-install-recommends "${missing[@]}"
 }
 
 dockerfile_arg() {  # a version pinned in the Dockerfile (one source for both installs)
@@ -837,8 +916,8 @@ install_node() {
     "$NODE_MAJOR" > "$DIR/.sessions/nodesource.list.tmp"
   $SUDO install -m 0644 "$DIR/.sessions/nodesource.list.tmp" /etc/apt/sources.list.d/nodesource.list
   rm -f "$DIR/.sessions/nodesource.list.tmp"
-  $SUDO env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 update -q
-  $SUDO env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y -q nodejs
+  apt_get update -q
+  apt_get install -y -q nodejs
   hash -r
   m="$(node_major)"
   [ -n "$m" ] && [ "$m" -ge "$NODE_MIN" ] || die "Node.js install did not give a node >= $NODE_MIN (got: $(node -v 2>&1))"
@@ -864,8 +943,8 @@ install_claude() {
   else
     want="${want:-$pin}"
     say "installing Claude Code $want (npm -g)"
-    $sudo_npm env PATH="$(dirname "$npm"):$PATH" "$npm" install -g --no-fund --no-audit \
-      "@anthropic-ai/claude-code@$want"
+    quiet $sudo_npm env PATH="$(dirname "$npm"):$PATH" npm_config_update_notifier=false \
+      "$npm" install -g --no-fund --no-audit "@anthropic-ai/claude-code@$want"
   fi
   hash -r
   CLAUDE="$(command -v claude || true)"
@@ -1002,17 +1081,19 @@ install_services() {
 # trusted HTTPS: wait until Caddy serves the site with a certificate (probed on this host,
 # by name). Returns 1 after CERT_WAIT seconds without one.
 wait_cert() {
-  local code k=() end port="$HTTPS_PORT" name="$SITE"
+  local code k=() start=$SECONDS end n=0 port="$HTTPS_PORT" name="$SITE"
   [ "${AGENTKENNEL_TLS_INTERNAL:-${AGENTDECK_TLS_INTERNAL:-}}" = 1 ] && k=(-k)
   [ "${SITE##*:}" = "$SITE" ] || { port="${SITE##*:}"; name="${SITE%:*}"; }
-  say "Getting a certificate for $name (up to $CERT_WAIT s)…"
+  printf 'Getting a certificate for %s (up to %s s)… ' "$name" "$CERT_WAIT"
   end=$((SECONDS + CERT_WAIT))
   while :; do
     code="$(curl -s "${k[@]}" -o /dev/null -w '%{http_code}' --max-time 5 \
               --resolve "$name:$port:127.0.0.1" "https://$name:$port/login" 2>/dev/null || true)"
-    case "$code" in 200|302|403) return 0 ;; esac   # 403: fresh, waits for the setup link
-    [ "$SECONDS" -ge "$end" ] && return 1
+    case "$code" in 200|302|403) say " got it"; return 0 ;; esac   # 403: fresh, waits for the setup link
+    [ "$SECONDS" -ge "$end" ] && { say " none"; return 1; }
     sleep "$CERT_POLL"
+    n=$((n + 1)); printf '.'               # visible progress: a dot a try, the seconds every 5
+    [ $((n % 5)) != 0 ] || printf ' %s s ' "$((SECONDS - start))"
   done
 }
 
@@ -1152,11 +1233,15 @@ finish() {
   else
     say "  1. Open it and sign in with your password."
   fi
-  say "  2. Then + New, and sign in to Claude once (every terminal reuses the login)."
+  say "  2. Open the \"Getting started\" terminal it made (or press + New) and sign in to Claude"
+  say "     once: pick how to log in (Pro/Max subscription or API key), open the link it"
+  say "     prints, paste the code back. Every terminal reuses the login."
   [ -n "$WORKDIR" ] || resolve_workdir
   say "  New terminals open in ${WORKDIR/#$HOME/\~} (set AGENTKENNEL_WORKDIR to change)"
   case "$SITE" in
-    :*|https://*) firewall_hint "$PORT" ;;
+    :*|https://*) firewall_hint "$PORT"
+      say "  The link uses port $PORT. If it doesn't open: allow TCP $PORT in your cloud provider's"
+      say "  firewall / security group (the cloud panel, not only on this machine)." ;;
     *:*) firewall_hint "$HTTP_PORT"; firewall_hint "${SITE##*:}" ;;
     *) firewall_hint "$HTTP_PORT"; firewall_hint "$HTTPS_PORT" ;;
   esac
