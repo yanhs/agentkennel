@@ -7,7 +7,8 @@ terminal — not into the one picked with /use, and without changing the pick (o
 21.12.2026: "let me answer it, and let that reach you straight from the notifications").
 
 The store is a small JSON file next to the library (.sessions/tg_notices.json):
-{"<chat>:<message id>": {"aid": "<terminal>", "t": <unix time>}}. Entries older than
+{"<chat>:<message id>": {"aid": "<terminal>", "t": <unix time>[, "q": "<question id>"]}};
+"q" when the notice is a question of the board's "For you" section (`tracker.py ask --tg`). Entries older than
 KEEP_DAYS go on every write. Writes are locked and atomic: tg_tell.py (any terminal)
 writes, the bridge reads.
 """
@@ -24,6 +25,7 @@ STORE = os.path.join(HERE, ".sessions", "tg_notices.json")
 KEEP_DAYS = 30
 HEAD = "📣 "                     # a notice's first line: 📣 «name» · id
 _AID_RE = re.compile(r"[0-9a-z]{8}|\d{1,3}")   # a topic id, or an old slot number
+_QID_RE = re.compile(r"q[0-9a-f]{4,8}")          # a question of the board (asks.py)
 
 
 def valid_aid(aid) -> bool:
@@ -49,18 +51,22 @@ def _prune(data: dict, now: float) -> dict:
             if isinstance(v, dict) and isinstance(v.get("t"), (int, float)) and v["t"] >= cut}
 
 
-def record(chat_id, message_ids, aid: str, path: str | None = None, now: float | None = None) -> None:
-    """Remember that these messages in `chat_id` came from terminal `aid`."""
+def record(chat_id, message_ids, aid: str, path: str | None = None, now: float | None = None,
+           qid: str | None = None) -> None:
+    """Remember that these messages in `chat_id` came from terminal `aid` (and, for a
+    board question, which question they carry)."""
     path = path or STORE
     if not valid_aid(aid):
         raise ValueError(f"not a terminal id: {aid!r}")
+    if qid is not None and not _QID_RE.fullmatch(str(qid)):
+        raise ValueError(f"not a question id: {qid!r}")
     now = time.time() if now is None else now
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path + ".lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         data = _prune(_load(path), now)
         for mid in message_ids:
-            data[_key(chat_id, mid)] = {"aid": str(aid), "t": int(now)}
+            data[_key(chat_id, mid)] = {"aid": str(aid), "t": int(now), **({"q": qid} if qid else {})}
         tmp = f"{path}.{os.getpid()}.tmp"
         with open(tmp, "w") as f:
             json.dump(data, f)
@@ -68,23 +74,31 @@ def record(chat_id, message_ids, aid: str, path: str | None = None, now: float |
         os.replace(tmp, path)
 
 
-def author(chat_id, message_id, path: str | None = None, now: float | None = None) -> str | None:
-    """The terminal that sent this message, or None (not a notice, or older than KEEP_DAYS)."""
-    path = path or STORE
+def _entry(chat_id, message_id, path: str | None, now: float | None) -> dict | None:
     try:
         key = _key(chat_id, message_id)
     except (TypeError, ValueError):
         return None
     now = time.time() if now is None else now
-    e = _prune(_load(path), now).get(key)
+    return _prune(_load(path or STORE), now).get(key)
+
+
+def author(chat_id, message_id, path: str | None = None, now: float | None = None) -> str | None:
+    """The terminal that sent this message, or None (not a notice, or older than KEEP_DAYS)."""
+    e = _entry(chat_id, message_id, path, now)
     aid = e.get("aid") if e else None
     return aid if valid_aid(aid) else None
 
 
-def reply_target(msg, owner_id: int, path: str | None = None) -> str | None:
-    """The terminal a message from Telegram goes to because it answers a notice: the
-    notice's author when `msg` is the owner's reply to one, else None (the message goes
-    to the terminal picked with /use, as before)."""
+def question(chat_id, message_id, path: str | None = None, now: float | None = None) -> str | None:
+    """The board question this message carries (`tracker.py ask --tg`), or None."""
+    e = _entry(chat_id, message_id, path, now)
+    q = e.get("q") if e else None
+    return q if isinstance(q, str) and _QID_RE.fullmatch(q) and valid_aid(e.get("aid")) else None
+
+
+def _replied(msg, owner_id: int) -> tuple | None:
+    """(chat, message id) of the message `msg` replies to, when the owner sent `msg`."""
     user = getattr(msg, "from_user", None)
     if user is not None and getattr(user, "id", None) != owner_id:
         return None
@@ -97,7 +111,21 @@ def reply_target(msg, owner_id: int, path: str | None = None) -> str | None:
     mid = getattr(rt, "message_id", None)
     if chat is None or mid is None:
         return None
-    return author(chat, mid, path)
+    return chat, mid
+
+
+def reply_target(msg, owner_id: int, path: str | None = None) -> str | None:
+    """The terminal a message from Telegram goes to because it answers a notice: the
+    notice's author when `msg` is the owner's reply to one, else None (the message goes
+    to the terminal picked with /use, as before)."""
+    r = _replied(msg, owner_id)
+    return author(*r, path) if r else None
+
+
+def reply_question(msg, owner_id: int, path: str | None = None) -> str | None:
+    """The board question `msg` answers: the owner's reply to a question's notice."""
+    r = _replied(msg, owner_id)
+    return question(*r, path) if r else None
 
 
 def notice_text(label: str, text: str) -> str:

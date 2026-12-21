@@ -93,6 +93,35 @@ def send(token: str, chat: str, text: str, api_base: str = "") -> int | None:
     return (ans.get("result") or {}).get("message_id")
 
 
+def tell(aid: str, text: str, qid: str | None = None, sender=None, store=None,
+         lib_file=None) -> tuple[int, str]:
+    """Send `text` to the owner as terminal `aid`'s notice and record the route (and the
+    board question `qid` it carries, if any). (exit code, what to print): 0 sent; 1 Telegram
+    refused or could not be reached; 2 no terminal, no text or no settings."""
+    sender = sender or send
+    text = text.strip()
+    if not text:
+        return 2, "tg_tell: nothing to send"
+    label = label_of(aid, lib_file)
+    if label is None:
+        return 2, f"tg_tell: no terminal {aid} on the dashboard"
+    token, owner, api_base = settings()
+    if not token or not owner:
+        return 2, "tg_tell: TG_BRIDGE_TOKEN / TG_BRIDGE_OWNER are not set"
+    chunks = parts(tg_notices.notice_text(label, text))
+    ids = []
+    for part in chunks:
+        mid = sender(token, owner, part, api_base)
+        if mid is None:
+            break
+        ids.append(mid)
+    if ids:      # what did arrive can be answered
+        tg_notices.record(owner, ids, aid, path=store, qid=qid)
+    if len(ids) != len(chunks):
+        return 1, "tg_tell: Telegram did not take the whole message"
+    return 0, f"sent to Telegram as {label} (message {ids[-1]})"
+
+
 def main(argv=None, sender=send, store=None, lib_file=None) -> int:
     ap = argparse.ArgumentParser(description="Message the owner from this terminal; "
                                              "his Telegram reply comes back here.")
@@ -100,8 +129,7 @@ def main(argv=None, sender=send, store=None, lib_file=None) -> int:
     ap.add_argument("text", help='the message, or "-" for stdin')
     a = ap.parse_args(argv)
     text = sys.stdin.read() if a.text == "-" else a.text
-    text = text.strip()
-    if not text:
+    if not text.strip():
         print("tg_tell: nothing to send", file=sys.stderr)
         return 2
     aid = (a.aid or library_cli.pane_session()).strip()
@@ -109,26 +137,9 @@ def main(argv=None, sender=send, store=None, lib_file=None) -> int:
         print("tg_tell: run it inside a terminal of the dashboard, or give --from <terminal id>",
               file=sys.stderr)
         return 2
-    label = label_of(aid, lib_file)
-    if label is None:
-        print(f"tg_tell: no terminal {aid} on the dashboard", file=sys.stderr)
-        return 2
-    token, owner, api_base = settings()
-    if not token or not owner:
-        print("tg_tell: TG_BRIDGE_TOKEN / TG_BRIDGE_OWNER are not set", file=sys.stderr)
-        return 2
-    ids = []
-    for part in parts(tg_notices.notice_text(label, text)):
-        mid = sender(token, owner, part, api_base)
-        if mid is None:
-            break
-        ids.append(mid)
-    if ids:      # what did arrive can be answered
-        tg_notices.record(owner, ids, aid, path=store)
-    if len(ids) != len(parts(tg_notices.notice_text(label, text))):
-        return 1
-    print(f"sent to Telegram as {label} (message {ids[-1]})")
-    return 0
+    code, msg = tell(aid, text, sender=sender, store=store, lib_file=lib_file)
+    print(msg, file=sys.stdout if code == 0 else sys.stderr)
+    return code
 
 
 if __name__ == "__main__":

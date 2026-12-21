@@ -29,6 +29,21 @@ Run inside Claude Code, every command that changes a task also records the agent
 list shows). `add-task` takes the task over with the new code; later commands only fill a
 missing one.
 
+## Ask the owner: the "For you" section
+
+    python3 tracker.py ask "<text>" [--kind decision|errand] [--options "yes|no"] [--task <id>] [--from <terminal id>] [--tg]
+    python3 tracker.py asks                     # open and answered questions
+    python3 tracker.py ask-close <id> [--note "..."]   # withdraw it
+
+A question is its own record in `asks.json` next to `state.json` (`asks.py`). The board shows
+the open ones above the tasks, with quick answers (the options; Yes / No for a decision, Done
+for an errand) and a text field. The owner's answer is typed into the asking terminal as one
+line, `Owner's answer to question <id> «<its start>»: <answer>` (`asks_deliver.py`: loads an
+unloaded terminal first, types only into Claude, never interrupts). Not delivered: the question
+stays with the reason and a Retry button. The asking terminal is the one the command runs in;
+outside a terminal, `--from` names it. `--tg` also sends it to the owner in Telegram; his reply
+there goes to the same terminal and marks the question answered.
+
 ## Auto-sync a long/background job to the board
 
     ./track-run.sh <task_id> <item_index> [--note "..."] -- <command...>

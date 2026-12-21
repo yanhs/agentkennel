@@ -293,6 +293,7 @@
   }
   @media (max-width: 380px) { .status-filter .lbl-long { display: none; } }
 </style>
+<link rel="stylesheet" href="asks.css" />
 </head>
 <body>
 <header class="top">
@@ -301,6 +302,7 @@
       <span class="logo" aria-hidden="true">T</span>
       <h1>Tasks</h1>
       <span id="live" class="live" title="Connecting"><i></i><span id="live-text">Connecting</span></span>
+      <a id="asks-pill" class="asks-pill" href="#asks" hidden>For you <b>0</b></a>
       <div class="summary" id="summary"></div>
     </div>
     <div class="bar2">
@@ -330,6 +332,7 @@
 </header>
 
 <main class="wrap" id="board">
+  <section class="asks" id="asks" hidden aria-labelledby="asks-title"></section>
   <section class="group" data-group="active"></section>
   <section class="group" data-group="pending"></section>
   <section class="group" data-group="blocked"></section>
@@ -338,6 +341,7 @@
 </main>
 <footer class="wrap">Live over server-sent events. Times shown in your local time zone.</footer>
 
+<script src="asks.js"></script>
 <script>
 (() => {
 'use strict';
@@ -731,6 +735,7 @@ function ingest(raw) {
   let s; try { s = JSON.parse(raw); } catch (_) { return; }
   lastRaw = raw;
   state = s; arch.total = +s.archived || 0;
+  if (window.boardAsks) window.boardAsks.update(s.asks);   // the For you section (asks.js)
   rebuild();
 }
 function setLive(ok) {
@@ -831,7 +836,7 @@ document.addEventListener('click', e => {
   if (!confirm('Move every done task to the archive? Nothing is deleted: "Show archive" and search still find them.')) return;
   fetch('archive-done', { method: 'POST' }).then(() => load()).catch(() => {});
 });
-window.__board = { render: s => render(s), get state() { return state; } };
+window.__board = { render: s => render(s), get state() { return state; }, load: () => load() };
 load();
 connect();
 setInterval(load, 5000);   // baseline refresh in case a proxy buffers the SSE stream
