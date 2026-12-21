@@ -76,6 +76,7 @@ sys.path.insert(0, HERE)
 import convo_sync  # noqa: E402  (a terminal follows its conversation's number)
 import idle_reaper  # noqa: E402  (background-task detection, pure /proc walk)
 import library  # noqa: E402
+import own_model  # noqa: E402  (a terminal comes back on its own model)
 import envcompat  # noqa: E402  (AGENTKENNEL_*, then the old AGENTDECK_*)
 
 WORKDIR = envcompat.get("WORKDIR") or os.path.dirname(HERE)
@@ -557,8 +558,10 @@ def pane_argv(e, home=None, claude_bin=None):
     transcript = transcript_path(home, effective_cwd(e), u)
     have = os.path.isfile(transcript)
     flag = "--resume" if have else "--session-id"
+    # its own session-only effort, and its own model when that is not the saved default
+    # (one terminal's /model saves the default for all: own_model.py, 21.12.2026)
     return [claude, flag, u, "--dangerously-skip-permissions",
-            *(effort_flags(transcript) if have else ())]
+            *((effort_flags(transcript) + own_model.model_flags(transcript, home)) if have else ())]
 
 
 def pane_command(e, home=None, claude_bin=None):
