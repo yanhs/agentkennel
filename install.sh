@@ -95,7 +95,7 @@ RUN_UNITS="agentkennel-status.service agentkennel-tasks.service agentkennel-sess
 INSTALL_URL="https://raw.githubusercontent.com/yanhs/agentkennel/master/install.sh"
 SYSTEMD_RUN="${AGENTKENNEL_SYSTEMD_RUN:-/run/systemd/system}"
 LOG="${AGENTKENNEL_INSTALL_LOG:-${XDG_CACHE_HOME:-$HOME/.cache}/agentkennel/install.log}"
-SANDBOX_HINT="git clone https://github.com/yanhs/agentkennel && cd agentkennel && docker compose up -d"
+SANDBOX_HINT="git clone https://github.com/yanhs/agentkennel.git && cd agentkennel && docker compose up -d --wait && docker compose logs agentkennel | grep setup"
 CERT_WAIT="${AGENTKENNEL_CERT_WAIT:-${AGENTDECK_CERT_WAIT:-120}}"
 CERT_POLL="${AGENTKENNEL_CERT_POLL:-${AGENTDECK_CERT_POLL:-3}}"
 CHANGED_UNITS=()
@@ -1090,7 +1090,7 @@ wait_cert() {
     code="$(curl -s "${k[@]}" -o /dev/null -w '%{http_code}' --max-time 5 \
               --resolve "$name:$port:127.0.0.1" "https://$name:$port/login" 2>/dev/null || true)"
     case "$code" in 200|302|403) say " got it"; return 0 ;; esac   # 403: fresh, waits for the setup link
-    [ "$SECONDS" -ge "$end" ] && { say " none"; return 1; }
+    [ "$SECONDS" -ge "$end" ] && { say " not issued — using a self-signed one"; return 1; }
     sleep "$CERT_POLL"
     n=$((n + 1)); printf '.'               # visible progress: a dot a try, the seconds every 5
     [ $((n % 5)) != 0 ] || printf ' %s s ' "$((SECONDS - start))"

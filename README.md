@@ -149,8 +149,9 @@ for the ports and the user.
 curl -fsSL https://raw.githubusercontent.com/yanhs/agentkennel/master/install.sh -o install.sh && bash install.sh
 ```
 
-It shows one line per step (apt and npm output goes to `~/.cache/agentkennel/install.log`;
-a failed step shows the end of it). Getting the certificate can take up to 2 minutes; dots
+It asks one question first, whether other people will work on this server (guests):
+press Enter for no; you can add guests later. It shows one line per step (apt and npm
+output goes to `~/.cache/agentkennel/install.log`; a failed step shows the end of it). Getting the certificate can take up to 2 minutes; dots
 and seconds show it is still working.
 
 1. At the end the installer prints the address and a **one-time setup link**,
@@ -160,6 +161,7 @@ and seconds show it is still working.
 2. Open it and set your password.
 3. Open the "Getting started" terminal it made (or press **＋ New**; it opens in
    `~/projects`) and sign in to Claude once:
+   - pick a colour theme (Enter is fine);
    - pick how to log in: your Claude account (Pro/Max subscription) or an API key;
    - open the link it prints (select it with the mouse to copy) and sign in there;
    - paste the code it shows back into the terminal (Ctrl+V) and press Enter.
@@ -186,8 +188,9 @@ and seconds show it is still working.
 
 ### Docker sandbox — agents stay inside a container
 
-You need Docker and one free TCP port (`8765`, or `AGENTKENNEL_PORT=9000`) open in your
-firewall. Docker-published ports bypass `ufw`.
+You need Docker (no Docker yet: `curl -fsSL https://get.docker.com | sh`, then
+`sudo usermod -aG docker $USER` and log in again) and one free TCP port (`8765`, or
+`AGENTKENNEL_PORT=9000`) open in your firewall. Docker-published ports bypass `ufw`.
 
 ```bash
 git clone https://github.com/yanhs/agentkennel.git && cd agentkennel
