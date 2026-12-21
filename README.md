@@ -68,8 +68,7 @@ docker compose up -d --wait && docker compose logs agentkennel | grep setup
 > touch the host. [Safety](#-safety-what-agents-never-do-without-you) lists what they never
 > do without you; the [Security model](#-security-model) says what the password guards.
 
-**Latest: v2.8.6** — agents ask you on the board's **For you** section and you answer there;
-reply to an agent's Telegram message and it reaches that agent. → [CHANGELOG](CHANGELOG.md)
+**Latest: v2.8.7** — installs on the first try (systemd check, a sudo user offered on a root-only VPS, quiet output), a Security model section, a 12-character password and security headers, and a Telegram bot of a terminal's own. [CHANGELOG](CHANGELOG.md)
 
 ## How it compares
 
