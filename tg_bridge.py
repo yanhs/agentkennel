@@ -2764,6 +2764,9 @@ def _chats() -> list[int]:
 
 async def on_ask_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     """A tap on a board question's answer button (tg_ask_buttons)."""
+    if update.effective_user.id != OWNER_ID:
+        await update.callback_query.answer()
+        return
     await tg_ask_buttons.on_tap(update.callback_query, OWNER_ID)
 
 

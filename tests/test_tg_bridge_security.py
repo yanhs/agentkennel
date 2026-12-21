@@ -133,7 +133,7 @@ def test_every_button_refuses_a_stranger(world, monkeypatch):  # noqa: F811
 def _data_for(h):
     """A well-formed button payload for this handler's pattern."""
     p = h.pattern.pattern
-    for d in ("use:t1", "unew", "uarc", "ucmp:t1", "urst:t1", "arch:t1", "msel:0", "mchat:0", "ginv:ok:5550001"):
+    for d in ("use:t1", "unew", "uarc", "ucmp:t1", "urst:t1", "arch:t1", "msel:0", "mchat:0", "ginv:ok:5550001", "ask:q1:0"):
         if h.pattern.match(d):
             return d
     raise AssertionError(f"no sample payload for {p}")
