@@ -2,6 +2,15 @@
 
 All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 
+## v2.8.5 — Telegram stays with the live reply; guests' buttons in columns; the board's archive at hand
+
+- **Telegram: picking the terminal you are on keeps the reply live.** `/use` on a terminal whose reply was still streaming used to send a still screen, while the older message above kept updating. Now the older message ends with "⤵️ continued below" and the new one at the bottom is the live window, up to the final. (Checked on a test terminal with a real Claude and the bridge's own code; not yet seen in a real chat.)
+- **Telegram: a turn full of screenshots keeps its text.** A reply started by the agent itself is shown from the conversation's transcript, and the bridge read only the transcript's last megabyte. A turn with many screenshots (each a few megabytes in the transcript) left one text of the turn in that megabyte, so the final showed only the last paragraph. The bridge now reads the transcript once and then only what was added.
+- **Telegram: the background task list stays in the terminal.** The list Claude Code draws under the status bar (agents, shells, "waiting on…") no longer comes into the chat under every message.
+- **Server page: a guest's Start/Stop comes first, with the sandbox's light, and the buttons stand in columns.** A guest without a site gets an empty place where Open would be, so Start/Stop, Claude/Limit and Open line up from row to row.
+- **Task board: the archive at hand.** An **Archive** button next to Done (on a phone too) shows the archived tasks; "Archive done" lives inside the Done section; Pending comes before Blocked.
+- **Dashboard: a terminal that finishes loading no longer closes the menu you opened.** It used to take the keyboard focus when it loaded, so a ⋯ menu opened with the keyboard meanwhile closed under your hands. Now it takes the focus only if you have not moved it elsewhere.
+
 ## v2.8.4 — Telegram follows the whole turn; the task board stays light
 
 - **Telegram: a question always comes as buttons.** A permission prompt or any choice Claude asks (for example Claude Code's own check before a risky `rm`) reaches the chat as buttons on every path: the live reply, `/read`, the re-read after you pick a terminal, and between replies. Before, a question that appeared outside a live reply came as text, and the highlighted option ("❯ 1. Yes") was cut as if it were the input box.

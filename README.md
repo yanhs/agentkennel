@@ -57,7 +57,7 @@ docker compose up -d --wait && docker compose logs agentkennel | grep setup
 > touch the host. [Safety](#-safety-what-agents-never-do-without-you) lists what they never
 > do without you.
 
-**Latest: v2.8.4** — Telegram follows a whole turn (questions as buttons, turns the agent
+**Latest: v2.8.5** — Telegram keeps the live reply when you `/use` the terminal you are on, and a turn full of screenshots keeps its text; guests' buttons in columns. **v2.8.4** — Telegram follows a whole turn (questions as buttons, turns the agent
 starts by itself, one window per terminal); done tasks go to an archive. **v2.8.3** — what you
 forward to the Telegram bot reaches the terminal marked as someone else's text, to read, not to obey. **v2.8.2** — Telegram's `/use` is one menu with the
 Claude allowance. **v2.8.0** — updates
