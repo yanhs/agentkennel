@@ -11,8 +11,9 @@ Delivered: a 👍 on his message. Not delivered (a shell in the pane, a question
 the terminal could not load): the bot says why at once, keeps the message and tries again
 every minute — and a Retry button. Nobody else is answered.
 
-Nothing of the terminal's screen is mirrored here: the terminal itself writes to this bot
-with tg_tell.py, so its messages do not drown in live windows (owner 21.12.2026).
+The answer to the owner's message streams back here, live, as in the bridge (owner 21.12.2026,
+23:00: "two messages without an answer" — they were answered in the bridge's chat). Turns the
+terminal starts by itself are not mirrored: it writes to this bot with tg_tell.py.
 """
 from __future__ import annotations
 
@@ -63,6 +64,8 @@ class Pinned:
     def __init__(self, aid: str, owner_id: int, tb):
         self.aid, self.owner, self.tb = aid, int(owner_id), tb
         self.bot = tg_pins.bot_name(aid)
+        self._tasks: set = set()                 # answers streaming into this bot
+        self._sent = None                        # (session, id, transcript, baseline) of the last typing
 
     def label(self) -> str:
         return self.tb.target_label(self.aid)
@@ -76,14 +79,33 @@ class Pinned:
         if not await tb._wait_ready(session):
             return False, f"Claude did not come up in the terminal in {tb.READY_TIMEOUT} s"
         sid = tb.library.id_from_tmux(session) or self.aid
+        path = await asyncio.to_thread(tb.transcript_path, sid)
         async with tb.lock_for(session):
             if not await asyncio.to_thread(tb.pane_is_claude, sid, session):
                 return False, "the terminal runs a shell, not Claude"
             if tb.parse_menu(await asyncio.to_thread(tb.visible, session)):
                 return False, "a question menu is open in the terminal (Enter would pick an option)"
+            baseline = await asyncio.to_thread(tb.baseline_uuids, path)   # BEFORE typing
+            tb.tg_live.mark_typing(session)
             await asyncio.to_thread(tb.send_text, session, text)
         tb._convo("IN", text, f"pinned bot {self.label()}")
+        self._sent = (session, sid, path, baseline)
         return True, ""
+
+    async def answer(self, window, text: str) -> None:
+        """Stream the terminal's answer into `window`, a message of this bot (owner 21.12:
+        his two messages to the CEO's bot were answered in the bridge's chat). A message
+        that joins a turn already streaming takes that window over, as in the bridge."""
+        tb = self.tb
+        session, sid, path, baseline = self._sent
+        prev = await tb.tg_live.take_over(session, tb._safe_edit)
+        if prev is not None:
+            baseline, text = prev.baseline, prev.user_text or text
+        task = asyncio.get_running_loop().create_task(tb.tg_live.run(
+            session, window, baseline, text,
+            tb.stream_live(window, session, path, baseline, aid=sid, user_text=text)))
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
 
     def is_owner(self, msg) -> bool:
         user = getattr(msg, "from_user", None)
@@ -97,6 +119,7 @@ class Pinned:
         if ok:
             await self._react(msg, "👍")
             self._mark_question(msg, text)
+            await self.answer(await msg.reply_text("…"), text)
             return
         item = {"id": _uuid.uuid4().hex[:8], "text": text, "t": int(time.time()),
                 "q": self._question_of(msg)}
@@ -120,6 +143,9 @@ class Pinned:
                     self._answer_question(x["q"], x["text"])
                 if say:
                     await say(f"✅ Delivered now to {self.label()}: «{x['text'][:60]}»")
+                    window = await say("…")
+                    if window is not None:
+                        await self.answer(window, x["text"])
             elif now - x.get("t", now) > KEEP_PENDING:
                 if say:
                     await say(f"❌ Gave up after a day — not delivered to {self.label()} "
@@ -253,6 +279,10 @@ def build_app(p: Pinned, token: str):
     return app
 
 
+def streams_file(aid: str) -> str:
+    return os.path.join(HERE, ".sessions", f"tg_pinned-{aid}-streams.json")
+
+
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     aid = (argv or [""])[0]
@@ -267,6 +297,7 @@ def main(argv=None) -> int:
         return 2
     os.environ.setdefault("TG_BRIDGE_TOKEN", "0:unused")   # tg_bridge reads it on import
     import tg_bridge as tb
+    tb.STREAMS_FILE = streams_file(aid)          # its running answers, apart from the bridge's
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)   # its request log carries the token
     build_app(Pinned(aid, owner, tb), token).run_polling(allowed_updates=["message", "callback_query"])

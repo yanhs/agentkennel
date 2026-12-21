@@ -72,6 +72,7 @@ import tg_use_menu as um
 import tg_forwarded
 import tg_format             # request, answer and tools look different (per terminal)
 import tg_live               # one live reply window per terminal
+import tg_pins               # terminals with a bot of their own
 import tg_follow             # turns the agent starts by itself
 import tg_transcript         # the transcript, read as it grows
 import tg_notices            # a reply to a terminal's notice goes to that terminal
@@ -2773,6 +2774,8 @@ async def _follow_tick(bot, chat_id: int) -> None:
     """One look at the chat's terminal: a new turn nobody streams -> post it; a question
     on the screen nobody showed -> buttons. Another terminal picked -> its follow stops."""
     aid = await asyncio.to_thread(get_current, chat_id)
+    if aid and await asyncio.to_thread(tg_pins.entry, aid):
+        aid = None          # a terminal with a bot of its own: its turns go there (owner 21.12)
     mem = _follow_mem.setdefault(chat_id, tg_follow.Mem())
     if mem.aid is not None and aid != mem.aid:
         old = await asyncio.to_thread(session_for, mem.aid)
