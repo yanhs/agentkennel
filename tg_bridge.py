@@ -70,8 +70,10 @@ import library_cli          # tmux socket choice, transcript path of a topic
 import convo_sync           # a terminal takes the number of its live conversation
 import tg_use_menu as um
 import tg_forwarded
+import tg_ask_buttons        # a board question's answers as buttons
 import tg_format             # request, answer and tools look different (per terminal)
 import tg_live               # one live reply window per terminal
+import tg_pins               # terminals with a bot of their own
 import tg_follow             # turns the agent starts by itself
 import tg_transcript         # the transcript, read as it grows
 import tg_notices            # a reply to a terminal's notice goes to that terminal
@@ -2760,6 +2762,14 @@ def _chats() -> list[int]:
     return [int(k) for k in load_state() if re.fullmatch(r"-?\d+", str(k))]
 
 
+async def on_ask_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """A tap on a board question's answer button (tg_ask_buttons)."""
+    if update.effective_user.id != OWNER_ID:
+        await update.callback_query.answer()
+        return
+    await tg_ask_buttons.on_tap(update.callback_query, OWNER_ID)
+
+
 async def follow_turn(bot, chat_id: int, aid: str, session: str, path, baseline: set) -> None:
     """Post a turn the agent started by itself, live, like a reply."""
     head = FOLLOWED.format(label=await asyncio.to_thread(target_label, aid))
@@ -2773,6 +2783,8 @@ async def _follow_tick(bot, chat_id: int) -> None:
     """One look at the chat's terminal: a new turn nobody streams -> post it; a question
     on the screen nobody showed -> buttons. Another terminal picked -> its follow stops."""
     aid = await asyncio.to_thread(get_current, chat_id)
+    if aid and await asyncio.to_thread(tg_pins.entry, aid):
+        aid = None          # a terminal with a bot of its own: its turns go there (owner 21.12)
     mem = _follow_mem.setdefault(chat_id, tg_follow.Mem())
     if mem.aid is not None and aid != mem.aid:
         old = await asyncio.to_thread(session_for, mem.aid)
@@ -2790,6 +2802,9 @@ async def _follow_tick(bot, chat_id: int) -> None:
     busy = tg_live.busy(session)
     base = tg_follow.step(mem, aid, busy, [(r["uuid"], r["text"]) for r in recs],
                           _last_final.get(session, ""), time.monotonic())
+    if base is not None and await asyncio.to_thread(tg_follow.owner_started, path) is False:
+        _convo("FOLLOW-SKIP", "a turn the owner did not start", f"chat={chat_id} {aid}")
+        return                                     # not retold; the pick stays (CEO 21.12)
     if base is not None:
         tg_live.mark_typing(session)               # busy until the stream registers
         task = asyncio.get_running_loop().create_task(
@@ -2872,6 +2887,7 @@ def build_app() -> Application:
     app.add_handler(CallbackQueryHandler(on_archive_cb, pattern=r"^arch:"))
     app.add_handler(CallbackQueryHandler(on_menu_select_cb, pattern=r"^msel:"))
     app.add_handler(CallbackQueryHandler(on_menu_chat_cb, pattern=r"^mchat:"))
+    app.add_handler(CallbackQueryHandler(on_ask_cb, pattern=tg_ask_buttons.PATTERN))
     # voice → transcribe; other media → save + link. Registered BEFORE on_text so a
     # captioned file routes to on_file (only the first matching handler in a group runs).
     app.add_handler(MessageHandler(owner & filters.VOICE, on_voice))

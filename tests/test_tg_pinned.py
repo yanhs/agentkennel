@@ -2,7 +2,7 @@
 
 Owner 21.12.2026, through the CEO agent: a separate bot for the CEO — everything he writes
 there goes to the CEO's terminal, with no /use and no Reply; what the CEO sends comes
-there, not into the bridge's chat; nothing of the screen is mirrored. This is input into a
+there, not into the bridge's chat; the answer to his message comes back there. This is input into a
 terminal, so the route is tested first: the owner's message → that terminal only, whatever
 is picked in the bridge; someone else → nothing; not delivered → he is told why, the
 message is kept and tried again; the CEO's notices go through its bot, the bridge's bot
@@ -62,9 +62,33 @@ class Msg:
 
     async def reply_text(self, text, **k):
         self.replies.append(text)
+        return Window(self.replies)
 
     async def set_reaction(self, emoji):
         self.reactions.append(emoji)
+
+
+class Window:
+    """A message the bot posted; edits land in the same list as its replies."""
+    message_id, chat_id = None, CHAT
+
+    def __init__(self, sink):
+        self.sink = sink
+
+    async def edit_text(self, text, **k):
+        self.sink.append(text)
+
+
+@pytest.fixture
+def streams(world, monkeypatch, tmp_path):
+    """stream_live as a stub: records what it streams, edits its window with the answer."""
+    calls = []
+
+    async def fake_stream(message, session, path, baseline, aid="", user_text="", **k):
+        calls.append((session, aid, user_text, tb.STREAMS_FILE))
+        await message.edit_text(f"answer to {user_text}")
+    monkeypatch.setattr(tb, "stream_live", fake_stream)
+    return calls
 
 
 def typed(w):
@@ -82,8 +106,43 @@ def test_the_owners_message_goes_to_its_terminal_whatever_the_bridge_has_picked(
     m = Msg("price for SiteMaker: keep $99")
     run(p.handle(m, m.text))
     assert typed(world) == [(f"cs-{A}", "price for SiteMaker: keep $99")]
-    assert m.reactions == ["👍"] and m.replies == []
+    assert m.reactions == ["👍"]
     assert tb.get_current(CHAT) == B                       # the bridge's pick untouched
+
+
+def test_the_answer_comes_back_in_the_same_bot(world, streams):
+    """Owner 21.12, 23:00: two messages to the CEO's bot, the answers came in the bridge's
+    chat. A message to a terminal's own bot is answered there."""
+    p = tg_pinned.Pinned(A, OWNER, tb)
+
+    async def go():
+        m = Msg("which terminals wait for me?")
+        await p.handle(m, m.text)
+        while p._tasks:
+            await asyncio.gather(*list(p._tasks), return_exceptions=True)
+        return m
+    m = asyncio.run(go())
+    assert m.replies[-1] == "answer to which terminals wait for me?"
+    assert [(s, a, t) for s, a, t, _ in streams] == [(f"cs-{A}", A, "which terminals wait for me?")]
+
+
+def test_its_streams_are_kept_apart_from_the_bridges():
+    """Both processes save their running streams; one file would lose the other's."""
+    assert tg_pinned.streams_file(A) != tb.STREAMS_FILE and A in tg_pinned.streams_file(A)
+
+
+def test_the_bridge_does_not_also_follow_a_terminal_with_its_own_bot(world, pins, monkeypatch):
+    tb.set_current(CHAT, A)                                 # the bridge has the CEO picked too
+    posted = []
+
+    class Bot:
+        async def send_message(self, *a, **k):
+            posted.append(a)
+    monkeypatch.setattr(tb, "tg_follow", type("F", (), {
+        "Mem": tb.tg_follow.Mem,
+        "step": staticmethod(lambda *a, **k: posted.append("followed") or set())})())
+    asyncio.run(tb._follow_tick(Bot(), CHAT))
+    assert posted == []
 
 
 def test_an_unloaded_terminal_is_loaded_first(world):
