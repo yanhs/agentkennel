@@ -5,7 +5,7 @@
 #     no nginx, no databases, no 3x-ui, nothing else on the server;
 #   - to private / internal ranges (other docker networks, Tailscale, link-local,
 #     the cloud metadata address): dropped;
-#   - to the internet: allowed.
+#   - to the internet: allowed, except outgoing mail on port 25 (21.12.2026).
 # Idempotent — safe to run again any time (sbx-firewall.timer re-applies it).
 # Needs root.
 set -euo pipefail
@@ -39,8 +39,12 @@ for range in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/1
              127.0.0.0/8 0.0.0.0/8 224.0.0.0/4 240.0.0.0/4; do
   iptables -A SBX-FWD -d "$range" -j DROP
 done
+# outgoing mail (port 25) from a sandbox: dropped (CEO + owner, 21.12.2026) — spam from the
+# server's address would land abuse reports on the provider and could get the server blocked;
+# a guest who needs mail uses a provider's submission port (587/465, with a login)
+iptables -A SBX-FWD -p tcp --dport 25 -j DROP
 iptables -A SBX-FWD -j RETURN
 iptables -N DOCKER-USER 2>/dev/null || true
 iptables -C DOCKER-USER -i "$BR" -j SBX-FWD 2>/dev/null || iptables -I DOCKER-USER 1 -i "$BR" -j SBX-FWD
 
-echo "sbx firewall applied: host only $GW:{$PORTS}, private ranges dropped, internet open"
+echo "sbx firewall applied: host only $GW:{$PORTS}, private ranges dropped, mail port 25 dropped, internet open"
