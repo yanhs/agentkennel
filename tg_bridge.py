@@ -2802,6 +2802,9 @@ async def _follow_tick(bot, chat_id: int) -> None:
     busy = tg_live.busy(session)
     base = tg_follow.step(mem, aid, busy, [(r["uuid"], r["text"]) for r in recs],
                           _last_final.get(session, ""), time.monotonic())
+    if base is not None and await asyncio.to_thread(tg_follow.owner_started, path) is False:
+        _convo("FOLLOW-SKIP", "a turn the owner did not start", f"chat={chat_id} {aid}")
+        return                                     # not retold; the pick stays (CEO 21.12)
     if base is not None:
         tg_live.mark_typing(session)               # busy until the stream registers
         task = asyncio.get_running_loop().create_task(

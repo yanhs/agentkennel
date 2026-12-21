@@ -51,3 +51,39 @@ def step(mem: Mem, aid: str, busy: bool, records: list[tuple[str, str]],
         return None
     base, mem.seen = set(mem.seen), uuids
     return base
+
+
+# ── who started the turn (CEO 21.12.2026: retell only the owner's turns) ─────────────
+# Claude Code writes on each turn's opening record where it came from (turnOrigin):
+# "human" (typed into the terminal: from Telegram through the bridge, or in the panel),
+# "peer" (another session's message), "task_notification" (a background job finished),
+# "scheduled" (a timer), "system". A job's turn belongs to whoever started the job: the
+# turn before it (03.12.2026 the owner waited for "I'll answer when it is done").
+ORIGIN_TAIL = 8 * 1024 * 1024
+_ORIGIN = re.compile(rb'"turnOrigin":"([a-z_]+)"')
+
+
+def owner_started(path: str | None) -> bool | None:
+    """True: the terminal's latest turn traces back to the owner; False: to someone else;
+    None: the transcript does not say (then the caller keeps its old way)."""
+    if not path:
+        return None
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, 2)
+            size = f.tell()
+            f.seek(max(0, size - ORIGIN_TAIL))
+            data = f.read()
+    except OSError:
+        return None
+    for line in reversed(data.splitlines()):
+        if b'"turnOrigin"' not in line or b'"isSidechain":true' in line:
+            continue
+        m = _ORIGIN.search(line)
+        if not m:
+            continue
+        origin = m.group(1).decode()
+        if origin == "task_notification":
+            continue                         # whose job? the turn before says
+        return origin == "human"
+    return None

@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import sys
 from pathlib import Path
@@ -375,3 +376,61 @@ def test_picking_an_idle_terminal_still_sends_its_screen(monkeypatch):
         sent.append(text)
     asyncio.run(tb.auto_read(send, "6", 5))
     assert sent and "the last reply" in sent[0]
+
+
+# ── only the owner's turns are retold (CEO 21.12: ~285 of ~345 messages a week were retold
+#    turns of peers, timers and jobs) ─────────────────────────────────────────────────────
+def _opener(origin, sidechain=False):
+    return json.dumps({"type": "user", "isSidechain": sidechain, "turnOrigin": origin,
+                       "message": {"role": "user", "content": "x"}}, separators=(",", ":"))
+
+
+def _transcript(tmp_path, origins):
+    p = tmp_path / "t.jsonl"
+    p.write_text("\n".join(_opener(o) for o in origins) + "\n")
+    return str(p)
+
+
+def test_who_started_the_turn(tmp_path):
+    f = lambda *o: tg_follow.owner_started(_transcript(tmp_path, list(o)))   # noqa: E731
+    assert f("peer", "human") is True
+    assert f("human", "peer") is False
+    assert f("human", "scheduled") is False and f("human", "system") is False
+    assert f("human", "task_notification", "task_notification") is True     # his job's answer
+    assert f("peer", "task_notification") is False                          # a peer's job
+    assert tg_follow.owner_started(str(tmp_path / "none.jsonl")) is None    # unknown
+
+
+def test_a_sidechain_opener_is_not_the_terminals(tmp_path):
+    p = tmp_path / "t.jsonl"
+    p.write_text(_opener("human") + "\n" + _opener("peer", sidechain=True) + "\n")
+    assert tg_follow.owner_started(str(p)) is True
+
+
+def _follow_with_origin(monkeypatch, tmp_path, origin):
+    records = [("a", "earlier")]
+    bot, sent, streams = _follow_setup(monkeypatch, records)
+    path = _transcript(tmp_path, ["human", origin])
+    monkeypatch.setattr(tb, "transcript_path", lambda a: path)
+
+    async def go():
+        await tb._follow_tick(bot, 5)                     # starts quietly
+        records.append(("b", "a new turn"))
+        await tb._follow_tick(bot, 5)
+        await asyncio.sleep(0.05)
+    asyncio.run(go())
+    return sent
+
+
+def test_a_turn_a_peer_started_is_not_retold(monkeypatch, tmp_path):
+    assert _follow_with_origin(monkeypatch, tmp_path, "peer") == []
+    assert tb.get_current(5) == "6"                         # the pick stays
+
+
+def test_a_timers_turn_is_not_retold(monkeypatch, tmp_path):
+    assert _follow_with_origin(monkeypatch, tmp_path, "scheduled") == []
+
+
+def test_the_owners_turn_is_retold(monkeypatch, tmp_path):
+    sent = _follow_with_origin(monkeypatch, tmp_path, "human")
+    assert len(sent) == 1 and "continues" in sent[0][0]
