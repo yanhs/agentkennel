@@ -113,3 +113,74 @@ def test_a_long_final_in_parts_each_in_the_look(screen, monkeypatch):
     run(m)
     assert m.sent and all(k.get("parse_mode") == "HTML" for _, _, k in m.sent)
     assert all(tg_format.visible_len(t) <= 4096 for t, _, _ in [m.calls[-1]] + m.sent)
+
+
+# ── /use and /read (owner 22.12.2026: "I did /use and /read, and there they did not change") ──
+
+class Sink:
+    """A `send` / reply_text: records (text, kwargs); refuses markup when told to."""
+    def __init__(self, refuse_markup=False):
+        self.got, self.refuse = [], refuse_markup
+
+    async def __call__(self, text, *a, **k):
+        if self.refuse and k.get("parse_mode"):
+            raise BadRequest("Can't parse entities: unsupported start tag")
+        self.got.append((text, k))
+
+
+@pytest.fixture
+def reread(monkeypatch, tmp_path):
+    on = tmp_path / "on.json"
+    monkeypatch.setattr(tg_format, "ON_FILE", str(on))
+    monkeypatch.setattr(tb, "session_for", lambda aid: None)       # nothing streaming
+    async def view(aid, wait=False, new=False):
+        return [SCREEN]
+    async def no_menu(aid):
+        return None
+    monkeypatch.setattr(tb, "read_view", view)
+    monkeypatch.setattr(tb, "screen_menu", no_menu)
+    monkeypatch.setattr(tb, "target_label", lambda aid: "«CEO» · " + aid)
+    monkeypatch.setattr(tb, "get_current", lambda chat: AID)
+    monkeypatch.setattr(tb, "resolve_current", lambda chat: AID)
+    return on
+
+
+def use(sink):
+    asyncio.run(tb.auto_read(sink, AID, 7))
+
+
+def read(sink):
+    class U:
+        class effective_chat:
+            id = 7
+        class message:
+            reply_text = sink
+    asyncio.run(tb.cmd_read(U, None))
+
+
+@pytest.mark.parametrize("cmd", [use, read])
+def test_use_and_read_come_in_the_look(reread, cmd):
+    reread.write_text(json.dumps([AID]))
+    s = Sink()
+    cmd(s)
+    assert s.got and all(k.get("parse_mode") == "HTML" for _, k in s.got)
+    text = "\n".join(t for t, _ in s.got)
+    assert "🔧 <code>Bash(ls)</code>" in text and "<blockquote>" in text
+    assert "&lt;b&gt;half" in text                               # the screen's < > & are text
+
+
+@pytest.mark.parametrize("cmd", [use, read])
+def test_use_and_read_off_send_what_they_sent(reread, cmd):
+    s = Sink()
+    cmd(s)
+    want = ("📺 «CEO» · " + AID + "\n" + SCREEN) if cmd is use else SCREEN
+    assert s.got == [(want, {})]
+
+
+@pytest.mark.parametrize("cmd", [use, read])
+def test_use_and_read_refused_markup_goes_as_text(reread, cmd):
+    reread.write_text(json.dumps([AID]))
+    s = Sink(refuse_markup=True)
+    cmd(s)
+    assert s.got and all("parse_mode" not in k for _, k in s.got)
+    assert SCREEN in "\n".join(t for t, _ in s.got)
