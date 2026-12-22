@@ -147,19 +147,19 @@ def test_container_log_line_holds_only_the_real_link():
     assert src.count("/login?setup=") == 0 and "--setup-url" in src           # the whole link (02.11.2026)
 
 
-# A successful login is the server's sudo (agents run without asking): the password is at
-# least 12 characters when it is set and when it is changed (security review 21.12.2026).
+# At least 6 characters, when it is set and when it is changed (owner 22.12.2026: "nobody
+# asks for twelve"; v2.8.7 and v2.8.8 did).
 def test_a_short_password_is_not_set(srv):
     m, req, _ = srv
     tok = _token(m)
-    r, body = req("POST", "/login", {"pass": "elevenchars", "pass2": "elevenchars", "setup": tok})
-    assert "12" in body and not m._pw_is_set()
-    r, _ = req("POST", "/login", {"pass": "twelve-chars", "pass2": "twelve-chars", "setup": tok})
-    assert r.status == 302 and m._pw_verify("twelve-chars")
+    r, body = req("POST", "/login", {"pass": "five5", "pass2": "five5", "setup": tok})
+    assert "6" in body and "12" not in m.new_password_problem("five5", "five5") and not m._pw_is_set()
+    r, _ = req("POST", "/login", {"pass": "sixsix", "pass2": "sixsix", "setup": tok})
+    assert r.status == 302 and m._pw_verify("sixsix")
 
 
 def test_the_same_rule_for_a_changed_password(srv):
     m, _, _ = srv
-    assert m.new_password_problem("elevenchars", "elevenchars")
-    assert m.new_password_problem("twelve-chars", "twelve-charz")
-    assert m.new_password_problem("twelve-chars", "twelve-chars") == ""
+    assert m.new_password_problem("five5", "five5")
+    assert m.new_password_problem("sixsix", "sixsiz")
+    assert m.new_password_problem("sixsix", "sixsix") == ""

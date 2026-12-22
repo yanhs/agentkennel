@@ -239,9 +239,9 @@ AgentKennel puts a shell on the internet behind one password. Plainly:
   and the agents run Claude Code with `--dangerously-skip-permissions`, as your user, with
   your sudo (in the Docker sandbox: root inside the container). If you can, let only a VPN
   such as Tailscale, or your own addresses in the provider's firewall, reach the dashboard.
-- **12 characters at least.** A new or changed password must be 12+ characters (one set
-  before this rule keeps working; change it with **⋯ → Password**). Five wrong passwords in
-  15 minutes lock that address out for 15 minutes; there is no server-wide ban (fail2ban).
+- **Wrong passwords lock the address out.** Five in 15 minutes lock that address out for
+  15 minutes; there is no server-wide ban (fail2ban). Change the password with
+  **⋯ → Password**.
 - **Set the password right away.** A new install's HTTPS name (`<ip>.sslip.io` or your
   domain) shows up in public certificate logs within minutes, and scanners watch those logs.
   Only the one-time setup link can set the password, and it stays valid until it is used:
