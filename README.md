@@ -68,7 +68,7 @@ docker compose up -d --wait && docker compose logs agentkennel | grep setup
 > touch the host. [Safety](#-safety-what-agents-never-do-without-you) lists what they never
 > do without you; the [Security model](#-security-model) says what the password guards.
 
-**Latest: v2.8.8** — a terminal's own Telegram bot carries only its messages and one final answer, board questions come with answer buttons, the main bot retells only the turns you started, and a terminal comes back on its own model. [CHANGELOG](CHANGELOG.md)
+**Latest: v2.8.9** — the password minimum is 6 characters again, and Telegram messages end with the terminal's name and code. [CHANGELOG](CHANGELOG.md)
 
 ## How it compares
 
