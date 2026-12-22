@@ -68,7 +68,7 @@ docker compose up -d --wait && docker compose logs agentkennel | grep setup
 > touch the host. [Safety](#-safety-what-agents-never-do-without-you) lists what they never
 > do without you; the [Security model](#-security-model) says what the password guards.
 
-**Latest: v2.8.9** — the password minimum is 6 characters again, and Telegram messages end with the terminal's name and code. [CHANGELOG](CHANGELOG.md)
+**Latest: v2.8.9** — Telegram messages end with the name and code of the terminal they come from. [CHANGELOG](CHANGELOG.md)
 
 ## How it compares
 
@@ -239,6 +239,8 @@ AgentKennel puts a shell on the internet behind one password. Plainly:
   and the agents run Claude Code with `--dangerously-skip-permissions`, as your user, with
   your sudo (in the Docker sandbox: root inside the container). If you can, let only a VPN
   such as Tailscale, or your own addresses in the provider's firewall, reach the dashboard.
+  The password guards a shell with your user's sudo, so pick a long passphrase. The login
+  already has a lockout after wrong passwords, a one-time link for the first setup, and HTTPS.
 - **Wrong passwords lock the address out.** Five in 15 minutes lock that address out for
   15 minutes; there is no server-wide ban (fail2ban). Change the password with
   **⋯ → Password**.

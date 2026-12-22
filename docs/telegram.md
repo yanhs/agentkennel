@@ -62,14 +62,22 @@ multiple-choice questions arrive as inline buttons.
 
 **An agent can write to you, and your reply goes back to it.** An agent in a terminal runs
 `python3 tg_tell.py "<text>"` (from the AgentKennel folder; outside a terminal, e.g. from
-cron: `tg_tell.py --from <terminal code> "<text>"`). The bot sends you the text headed
-`📣 «terminal name» · code`. **Reply** to that message in Telegram (swipe it, or Reply) and
+cron: `tg_tell.py --from <terminal code> "<text>"`). The bot sends you the text after
+a 📣, signed at the end like every other message: `— terminal name · code`. **Reply** to that message in Telegram (swipe it, or Reply) and
 your reply is typed into that terminal — whichever terminal is picked with `/use`, and the
 pick stays as it was; an unloaded terminal is loaded first, a busy one gets it as its next
 input, and its answer streams back under `↩️ → «name»`. A reply to any other message goes to
 the picked terminal as before. A notice can be answered for 30 days; one from a terminal
-that is gone says so and sends nothing. `tg_tell.py` exits 0 only when Telegram accepted
-the message.
+that is gone says so and sends nothing. `tg_tell.py` exits 0 only when the message was
+delivered.
+
+**Only the picked terminal in the chat (optional).** If one of your terminals is a lead agent,
+put `TG_NOTICES_TO=<its code>` in AgentKennel's `.env`. Messages and `tracker.py ask --tg`
+questions of a terminal that is neither the picked one, nor the lead, nor has a bot of its own
+are then typed into the lead's terminal instead of your chat; the lead answers that agent or
+brings it to you. A question is on the board as well. If the lead cannot take a message (a shell
+or an open question menu in its terminal), `TG_NOTICES_FALLBACK_CMD` is run with the text as its last
+argument, for example a script that writes to your notifications bot. No restart is needed.
 
 **A terminal can have a bot of its own.** For a terminal you talk to a lot (a lead agent, say),
 make a second bot with @BotFather, save its token in a file of mode 600 (for example

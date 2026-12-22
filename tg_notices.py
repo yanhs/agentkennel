@@ -20,10 +20,12 @@ import os
 import re
 import time
 
+import tg_sign
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, ".sessions", "tg_notices.json")
 KEEP_DAYS = 30
-HEAD = "📣 "                     # a notice's first line: 📣 «name» · id
+HEAD = "📣 "                     # what a notice starts with; its last line: — name · id
 _AID_RE = re.compile(r"[0-9a-z]{8}|\d{1,3}")   # a topic id, or an old slot number
 _QID_RE = re.compile(r"q[0-9a-f]{4,8}")          # a question of the board (asks.py)
 
@@ -134,6 +136,7 @@ def reply_question(msg, owner_id: int, path: str | None = None, bot: str = "") -
     return question(*r, path, bot=bot) if r else None
 
 
-def notice_text(label: str, text: str) -> str:
-    """How a notice reads in the chat: who sent it, the text, and how to answer."""
-    return f"{HEAD}{label}\n{text.strip()}\n\n↩️ Reply to this message to answer this terminal."
+def notice_text(sign: str, text: str) -> str:
+    """How a notice reads in the chat: the text, then who sent it (tg_sign), as every other
+    message there. No "reply to answer" line (owner 22.12.2026: "nobody needs it")."""
+    return tg_sign.plain(HEAD + text.strip(), sign)

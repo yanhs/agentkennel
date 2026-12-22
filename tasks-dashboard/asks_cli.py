@@ -46,6 +46,12 @@ def _tg_text(q: dict) -> str:
     return f"❓ {what} {q['id']}: {q['text']}{more}"
 
 
+def _lead_text(q: dict) -> str:
+    """The same question for the lead terminal (tg_lead): no buttons there, so options in words."""
+    options = f" Options: {' | '.join(q['options'])}." if q["options"] else ""
+    return f"({q['kind']}) {q['text']}{options}"
+
+
 def run(a, state: Path) -> int:
     if a.cmd == "ask":
         import library
@@ -72,7 +78,8 @@ def run(a, state: Path) -> int:
         if a.tg:
             import tg_ask_buttons
             buttons = tg_ask_buttons.markup(q["id"], q["options"]) if q["options"] else None
-            code, msg = tg_tell.tell(aid, _tg_text(q), qid=q["id"], buttons=buttons)
+            code, msg = tg_tell.tell(aid, _tg_text(q), qid=q["id"], buttons=buttons,
+                                      lead_text=_lead_text(q))
             print(msg.replace("tg_tell:", "ask --tg:"), file=sys.stderr)
             if code:
                 print("ask --tg: the question is on the board anyway", file=sys.stderr)
