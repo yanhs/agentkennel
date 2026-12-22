@@ -2783,8 +2783,6 @@ async def _follow_tick(bot, chat_id: int) -> None:
     """One look at the chat's terminal: a new turn nobody streams -> post it; a question
     on the screen nobody showed -> buttons. Another terminal picked -> its follow stops."""
     aid = await asyncio.to_thread(get_current, chat_id)
-    if aid and await asyncio.to_thread(tg_pins.entry, aid):
-        aid = None          # a terminal with a bot of its own: its turns go there (owner 21.12)
     mem = _follow_mem.setdefault(chat_id, tg_follow.Mem())
     if mem.aid is not None and aid != mem.aid:
         old = await asyncio.to_thread(session_for, mem.aid)
@@ -2805,6 +2803,10 @@ async def _follow_tick(bot, chat_id: int) -> None:
     if base is not None and await asyncio.to_thread(tg_follow.owner_started, path) is False:
         _convo("FOLLOW-SKIP", "a turn the owner did not start", f"chat={chat_id} {aid}")
         return                                     # not retold; the pick stays (CEO 21.12)
+    if (base is not None and tg_pins.entry(aid)
+            and tg_pins.typed_here(aid, await asyncio.to_thread(tg_follow.opener_text, path))):
+        _convo("FOLLOW-SKIP", "came through the terminal's own bot", f"chat={chat_id} {aid}")
+        return                                     # its answer goes there, not repeated here
     if base is not None:
         tg_live.mark_typing(session)               # busy until the stream registers
         task = asyncio.get_running_loop().create_task(

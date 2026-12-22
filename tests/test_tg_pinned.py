@@ -43,6 +43,7 @@ def world(tmp_path, monkeypatch):
     tb.set_current(CHAT, B)                         # the bridge has Shop picked
     monkeypatch.setattr(tg_notices, "STORE", str(tmp_path / "n" / "tg_notices.json"))
     monkeypatch.setattr(tg_pinned, "HERE", str(tmp_path))
+    monkeypatch.setattr(tg_pins, "TYPED_DIR", str(tmp_path))
     w.screen = "❯ \n  ⏵⏵ bypass permissions on (shift+tab to cycle)"
     monkeypatch.setattr(tb, "visible", lambda s: w.screen)
     monkeypatch.setattr(tb, "send_text", lambda s, t: w.log.append(("send", s, t)))
@@ -79,18 +80,6 @@ class Window:
         self.sink.append(text)
 
 
-@pytest.fixture
-def streams(world, monkeypatch, tmp_path):
-    """stream_live as a stub: records what it streams, edits its window with the answer."""
-    calls = []
-
-    async def fake_stream(message, session, path, baseline, aid="", user_text="", **k):
-        calls.append((session, aid, user_text, tb.STREAMS_FILE))
-        await message.edit_text(f"answer to {user_text}")
-    monkeypatch.setattr(tb, "stream_live", fake_stream)
-    return calls
-
-
 def typed(w):
     return [(a[1], a[2]) for a in w.log if a[0] == "send"]
 
@@ -110,39 +99,125 @@ def test_the_owners_message_goes_to_its_terminal_whatever_the_bridge_has_picked(
     assert tb.get_current(CHAT) == B                       # the bridge's pick untouched
 
 
-def test_the_answer_comes_back_in_the_same_bot(world, streams):
-    """Owner 21.12, 23:00: two messages to the CEO's bot, the answers came in the bridge's
-    chat. A message to a terminal's own bot is answered there."""
+def _opener(text, origin="human"):
+    return json.dumps({"type": "user", "isSidechain": False, "turnOrigin": origin,
+                       "message": {"role": "user", "content": text}}, separators=(",", ":"))
+
+
+def _said(text, stop="end_turn", uuid="r1", tools=False):
+    content = [{"type": "text", "text": text}] if text else []
+    if tools:
+        content.append({"type": "tool_use", "id": "t", "name": "Bash", "input": {"command": "ls"}})
+    return json.dumps({"type": "assistant", "isSidechain": False, "uuid": uuid,
+                       "message": {"model": "claude-fable-5-2", "role": "assistant",
+                                   "content": content, "stop_reason": stop}},
+                      separators=(",", ":"))
+
+
+def test_the_final_answer_of_his_turn(tmp_path):
+    t = tmp_path / "t.jsonl"
+    t.write_text("\n".join([_opener("old question"), _said("old answer", uuid="o"),
+                            _opener("which terminals wait?"),
+                            _said("Checking.", stop="tool_use", uuid="a", tools=True)]) + "\n")
+    assert tg_pinned.final_of(str(t), "which terminals wait?")[0] is False   # not ended yet
+    with open(t, "a") as f:
+        f.write(_said("Two: Shop and Social.", uuid="b") + "\n")
+    assert tg_pinned.final_of(str(t), "which terminals wait?") == (True, "Checking.\nTwo: Shop and Social.")
+
+
+def test_a_turn_not_yet_started_is_not_done(tmp_path):
+    t = tmp_path / "t.jsonl"
+    t.write_text(_opener("earlier") + "\n" + _said("earlier answer") + "\n")
+    assert tg_pinned.final_of(str(t), "a new question") == (False, "")
+
+
+def test_his_message_gets_one_plain_final_and_nothing_live(world, monkeypatch):
+    """Owner 21.12: "why does the terminal come here? only questions to me". One message:
+    the turn's final answer as text; no live window, no tool lines, no edits."""
     p = tg_pinned.Pinned(A, OWNER, tb)
+    monkeypatch.setattr(tg_pinned, "final_of", lambda path, text: (True, "Two: Shop and Social."))
+    monkeypatch.setattr(tg_pinned, "FINAL_POLL", 0)
 
     async def go():
-        m = Msg("which terminals wait for me?")
+        m = Msg("which terminals wait?")
         await p.handle(m, m.text)
         while p._tasks:
             await asyncio.gather(*list(p._tasks), return_exceptions=True)
         return m
     m = asyncio.run(go())
-    assert m.replies[-1] == "answer to which terminals wait for me?"
-    assert [(s, a, t) for s, a, t, _ in streams] == [(f"cs-{A}", A, "which terminals wait for me?")]
+    assert m.replies == ["Two: Shop and Social."]
+    assert m.reactions == ["👍"]
 
 
-def test_its_streams_are_kept_apart_from_the_bridges():
-    """Both processes save their running streams; one file would lose the other's."""
-    assert tg_pinned.streams_file(A) != tb.STREAMS_FILE and A in tg_pinned.streams_file(A)
-
-
-def test_the_bridge_does_not_also_follow_a_terminal_with_its_own_bot(world, pins, monkeypatch):
-    tb.set_current(CHAT, A)                                 # the bridge has the CEO picked too
-    posted = []
+def test_a_tap_sends_nothing_back(world, monkeypatch):
+    p = tg_pinned.Pinned(A, OWNER, tb)
+    sent = []
 
     class Bot:
         async def send_message(self, *a, **k):
-            posted.append(a)
-    monkeypatch.setattr(tb, "tg_follow", type("F", (), {
-        "Mem": tb.tg_follow.Mem,
-        "step": staticmethod(lambda *a, **k: posted.append("followed") or set())})())
-    asyncio.run(tb._follow_tick(Bot(), CHAT))
-    assert posted == []
+            sent.append(a)
+    p.app_bot = Bot()
+    monkeypatch.setattr(tg_pinned, "final_of", lambda path, text: (True, "the answer"))
+    ok, _ = asyncio.run(p.typed_answer(A, "Owner's answer to question q1 «Ship?»: Yes"))
+    assert ok and sent == [] and not p._tasks
+    assert typed(world) == [(f"cs-{A}", "Owner's answer to question q1 «Ship?»: Yes")]
+
+
+def test_what_came_through_its_own_bot_is_remembered_for_the_bridge(world, tmp_path, monkeypatch):
+    monkeypatch.setattr(tg_pins, "TYPED_DIR", str(tmp_path))
+    p = tg_pinned.Pinned(A, OWNER, tb)
+    asyncio.run(p.deliver("which terminals wait?"))
+    assert tg_pins.typed_here(A, "which  terminals wait?")         # spaces do not matter
+    assert not tg_pins.typed_here(A, "something he typed in the panel")
+    assert not tg_pins.typed_here(B, "which terminals wait?")
+
+
+def _follow_pinned(monkeypatch, tmp_path, opener_text):
+    """The bridge has the CEO (with a bot of its own) picked; a new turn opens with
+    `opener_text`, typed by the owner."""
+    monkeypatch.setattr(tg_pins, "TYPED_DIR", str(tmp_path))
+    monkeypatch.setattr(tb, "_follow_mem", {})               # no follow memory from other tests
+    monkeypatch.setattr(tb, "_shown_menu", {})
+    monkeypatch.setattr(tb.tg_live, "_typing", {})            # "just typed" marks of other tests
+    monkeypatch.setattr(tb.tg_live, "_live", {})
+    tg_pins.note_typed(A, "came through the CEO bot")
+    t = tmp_path / "t.jsonl"
+    t.write_text(_opener(opener_text) + "\n")
+    monkeypatch.setattr(tb, "transcript_path", lambda a: str(t))
+    tb.set_current(CHAT, A)
+    records = [("a", "earlier")]
+    monkeypatch.setattr(tb, "_records", lambda p: [{"uuid": u, "text": x, "tools": "", "stop": None}
+                                                   for u, x in records])
+    posted = []
+
+    async def fake_stream(message, *a, **k):
+        pass
+    monkeypatch.setattr(tb, "stream_live", fake_stream)
+
+    class Sent:
+        chat_id, message_id, text = CHAT, 1, ""
+
+    class Bot:
+        async def send_message(self, chat_id, text, **k):
+            posted.append(text)
+            return Sent()
+
+    async def go():
+        await tb._follow_tick(Bot(), CHAT)
+        records.append(("b", "new"))
+        await tb._follow_tick(Bot(), CHAT)
+        await asyncio.sleep(0.05)
+    asyncio.run(go())
+    return posted
+
+
+def test_the_bridge_still_follows_the_ceo_for_what_he_typed_elsewhere(world, pins, monkeypatch, tmp_path):
+    posted = _follow_pinned(monkeypatch, tmp_path, "typed in the panel")
+    assert len(posted) == 1 and "continues" in posted[0]
+
+
+def test_the_bridge_does_not_repeat_what_came_through_its_own_bot(world, pins, monkeypatch, tmp_path):
+    assert _follow_pinned(monkeypatch, tmp_path, "came through the CEO bot") == []
 
 
 def test_an_unloaded_terminal_is_loaded_first(world):

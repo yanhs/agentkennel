@@ -63,6 +63,30 @@ ORIGIN_TAIL = 8 * 1024 * 1024
 _ORIGIN = re.compile(rb'"turnOrigin":"([a-z_]+)"')
 
 
+def opener_text(path: str | None) -> str:
+    """The text of the latest main-thread turn opener typed by the owner, or ""."""
+    if not path:
+        return ""
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - ORIGIN_TAIL))
+            data = f.read()
+    except OSError:
+        return ""
+    import json
+    for line in reversed(data.splitlines()):
+        if b'"turnOrigin":"human"' in line and b'"isSidechain":true' not in line:
+            try:
+                c = (json.loads(line).get("message") or {}).get("content")
+            except ValueError:
+                return ""
+            if isinstance(c, list):
+                c = " ".join(x.get("text", "") for x in c if isinstance(x, dict))
+            return c if isinstance(c, str) else ""
+    return ""
+
+
 def owner_started(path: str | None) -> bool | None:
     """True: the terminal's latest turn traces back to the owner; False: to someone else;
     None: the transcript does not say (then the caller keeps its old way)."""

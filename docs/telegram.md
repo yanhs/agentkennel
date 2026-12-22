@@ -78,8 +78,9 @@ make a second bot with @BotFather, save its token in a file of mode 600 (for exa
 `systemctl --user enable --now claude-tg-pinned@<terminal code>` (the unit file is
 `claude-tg-pinned@.service`). Everything you write to that bot — text, a voice note, a file —
 goes to that terminal, with no `/use` and no Reply; its `tg_tell.py` messages come there and not
-into the main bot's chat. The answer to what you write there comes back in that bot, live, as
-in the main bot; the main bot no longer follows that terminal's turns. If it cannot be delivered (a
+into the main bot's chat. To what you write there the terminal answers there once, as plain text,
+when its turn ends: no live window, no tool lines (a tap on a question's button gets only the ✅).
+The terminal's screen stays in the main bot; it does not repeat what came through the own bot. If it cannot be delivered (a
 shell in the pane, a question menu open) the bot says why at once, keeps the message and tries
 again every minute (or tap Retry). If that bot is down, the terminal's messages come through the
 main bot, marked.
