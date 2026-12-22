@@ -5,11 +5,14 @@
     tg_tell.py --from <id> "<text>"   from cron or a script: name the terminal
     echo "<text>" | tg_tell.py -   the text from stdin
 
-The bridge's own bot (@<your bridge bot>) sends it, headed with the terminal's name
-from the dashboard. When the owner replies to the message in Telegram, the bridge types
+The bridge's own bot (@<your bridge bot>) sends it, signed at the end with the terminal's
+name from the dashboard. When the owner replies to the message in Telegram, the bridge types
 the reply into this terminal — whichever terminal is picked with /use — and loads it
 first if it was unloaded. Exit 0 only when Telegram answered ok for every part;
 1 = Telegram refused or could not be reached; 2 = no terminal, no text or no settings.
+
+With TG_NOTICES_TO=<terminal id> set, a terminal that is not the one picked in Telegram does
+not write there: its message is typed into that lead terminal instead (tg_lead.py).
 
 Settings: TG_BRIDGE_TOKEN and TG_BRIDGE_OWNER from the environment, else from the .env
 next to this file (the bridge's own); TG_BRIDGE_API_BASE as the bridge uses it.
@@ -29,8 +32,10 @@ sys.path.insert(0, HERE)
 
 import library        # noqa: E402
 import library_cli    # noqa: E402
+import tg_lead        # noqa: E402
 import tg_notices     # noqa: E402
 import tg_pins        # noqa: E402
+import tg_sign        # noqa: E402
 
 PART = 3900           # Telegram allows 4096 per message
 TIMEOUT = 20
@@ -51,17 +56,20 @@ def _env_file(path: str) -> dict:
     return out
 
 
-def settings(env=None, env_path=None) -> tuple[str, str, str]:
+def setting(key: str, env=None, env_path=None) -> str:
     env = os.environ if env is None else env
-    filed = _env_file(env_path or os.path.join(HERE, ".env"))
-    get = lambda k: env.get(k) or filed.get(k, "")    # noqa: E731
+    return env.get(key) or _env_file(env_path or os.path.join(HERE, ".env")).get(key, "")
+
+
+def settings(env=None, env_path=None) -> tuple[str, str, str]:
+    get = lambda k: setting(k, env, env_path)    # noqa: E731
     return get("TG_BRIDGE_TOKEN"), get("TG_BRIDGE_OWNER"), get("TG_BRIDGE_API_BASE").rstrip("/")
 
 
-def label_of(aid: str, lib_file: str | None = None) -> str | None:
-    """«name» · id as the dashboard names it; None for a terminal that is not there."""
+def who(aid: str, lib_file: str | None = None) -> tuple[str, str] | None:
+    """(name, id) as the dashboard has them; None for a terminal that is not there."""
     if aid.isdigit():
-        return f"#{aid}"
+        return "", aid
     try:
         lib = library.load(lib_file or library.LIB_FILE)
     except (OSError, ValueError, library.CorruptRegistry):
@@ -70,7 +78,15 @@ def label_of(aid: str, lib_file: str | None = None) -> str | None:
     if e is None or library.is_trashed(e):
         return None
     name = " ".join(str(e.get("name", "")).split())[:60]
-    return f"«{name}» · {e['id']}"
+    return name, e["id"]
+
+
+def label_of(aid: str, lib_file: str | None = None) -> str | None:
+    """«name» · id; #n for an old slot number; None for a terminal that is not there."""
+    w = who(aid, lib_file)
+    if w is None:
+        return None
+    return f"#{aid}" if aid.isdigit() else f"«{w[0]}» · {w[1]}"
 
 
 def parts(text: str, size: int = PART) -> list[str]:
@@ -98,10 +114,12 @@ def send(token: str, chat: str, text: str, api_base: str = "", markup: dict | No
 
 
 def tell(aid: str, text: str, qid: str | None = None, sender=None, store=None,
-         lib_file=None, registry=None, buttons: dict | None = None) -> tuple[int, str]:
+         lib_file=None, registry=None, buttons: dict | None = None,
+         lead_text: str = "", deliver=None) -> tuple[int, str]:
     """Send `text` to the owner as terminal `aid`'s notice and record the route (and the
     board question `qid` it carries, if any). (exit code, what to print): 0 sent; 1 Telegram
-    refused or could not be reached; 2 no terminal, no text or no settings."""
+    refused or could not be reached; 2 no terminal, no text or no settings. A message that
+    goes to the lead terminal instead (tg_lead) is typed there as `lead_text`, else `text`."""
     sender = sender or send
     text = text.strip()
     if not text:
@@ -114,10 +132,16 @@ def tell(aid: str, text: str, qid: str | None = None, sender=None, store=None,
         return 2, "tg_tell: TG_BRIDGE_TOKEN / TG_BRIDGE_OWNER are not set"
     # a terminal with a bot of its own (tg_pins) speaks through it, the text alone: that bot
     # has one terminal, so who it is and "reply to answer" say nothing. When that bot does not
-    # answer, the rest goes through the bridge's bot, marked and headed, so nothing is lost
+    # answer, the rest goes through the bridge's bot, marked and signed, so nothing is lost
     pin_token = tg_pins.token(aid, registry)
-    # (own-bot parts are cut shorter: one may yet go out headed, through the bridge's bot)
-    chunks = parts(text, PART - 300) if pin_token else parts(tg_notices.notice_text(label, text))
+    lead = "" if pin_token else tg_lead.lead_for(aid, owner, setting("TG_NOTICES_TO"), lib_file)
+    if lead:
+        code, msg = tg_lead.pass_on(lead, label, lead_text or text, qid,
+                                    setting("TG_NOTICES_FALLBACK_CMD"), deliver)
+        return code, "tg_tell: " + msg
+    sign = tg_sign.line(*who(aid, lib_file))
+    # (cut shorter than Telegram takes: every part in the bridge's bot is signed)
+    chunks = parts(text, PART - 300)
     pin_ids, ids, via = [], [], ""
 
     def say(tok, part, base, last):
@@ -132,8 +156,9 @@ def tell(aid: str, text: str, qid: str | None = None, sender=None, store=None,
                 pin_ids.append(mid)
                 continue
             via = "the terminal's own bot did not answer, so the main bot"
+        part = tg_notices.notice_text(sign, part)
         if pin_token:
-            part = f"⚠️ ({via})\n" + tg_notices.notice_text(label, part)
+            part = f"⚠️ ({via})\n" + part
         mid = say(token, part, api_base, last)
         if mid is None:
             break

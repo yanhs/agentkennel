@@ -47,7 +47,7 @@ def world(tmp_path, monkeypatch, store):
 
 
 class _Quoted:
-    def __init__(self, message_id, text="📣 «CEO» · aaaa1111\nNeed your decision"):
+    def __init__(self, message_id, text="📣 Need your decision\n\n— CEO · aaaa1111"):
         self.message_id, self.text, self.caption = message_id, text, None
         self.forward_origin = None
 
@@ -194,7 +194,7 @@ def test_tell_from_a_terminal_names_it_and_records_the_route(tell, capsys):
     code, s = tell(["Need your decision on prices"])
     assert code == 0
     (chat, text), = s.sent
-    assert chat == str(CHAT) and "«CEO» · aaaa1111" in text and "Need your decision" in text
+    assert chat == str(CHAT) and text.endswith("— CEO · aaaa1111") and "Need your decision" in text
     assert tg_notices.author(CHAT, 701) == A
     out = capsys.readouterr()
     assert "SECRET-TOKEN" not in out.out + out.err
@@ -203,7 +203,7 @@ def test_tell_from_a_terminal_names_it_and_records_the_route(tell, capsys):
 def test_tell_from_cron_names_the_terminal(tell, monkeypatch):
     monkeypatch.delenv("AGENTKENNEL_SESSION")
     code, s = tell(["--from", B, "from cron"])
-    assert code == 0 and "«Shop» · bbbb2222" in s.sent[0][1]
+    assert code == 0 and s.sent[0][1].endswith("— Shop · bbbb2222")
     assert tg_notices.author(CHAT, 701) == B
 
 

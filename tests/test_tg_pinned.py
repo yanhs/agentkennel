@@ -313,10 +313,10 @@ def test_its_own_bot_says_just_the_text(pins):
     assert s.sent[0][1] == "summary of the day"
 
 
-def test_the_bridge_bot_still_says_who_and_how_to_answer(pins):
+def test_the_bridge_bot_still_says_who(pins):
     s = Sender()
     tg_tell.tell(B, "hello", sender=s, lib_file=pins.lib)
-    assert s.sent[0][1].startswith(tg_notices.HEAD) and "Reply to this message" in s.sent[0][1]
+    assert s.sent[0][1].startswith(tg_notices.HEAD) and s.sent[0][1].endswith(f"· {B}")
 
 
 def test_a_long_message_fits_telegram_even_when_it_falls_back(pins):
@@ -338,7 +338,7 @@ def test_when_its_bot_is_down_the_bridge_bot_carries_it_marked(pins):
     code, out = tg_tell.tell(A, "urgent", sender=s, lib_file=pins.lib)
     assert code == 0 and [t for t, _ in s.sent] == ["555:BRIDGE-SECRET"]
     assert "own bot did not answer" in s.sent[0][1]
-    assert "Reply to this message" in s.sent[0][1]           # in the shared chat, it says who
+    assert s.sent[0][1].endswith(f"· {A}")                   # in the shared chat, it says who
     assert tg_notices.author(CHAT, 101) == A                 # answerable in the bridge chat
 
 
