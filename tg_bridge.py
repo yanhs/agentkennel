@@ -1463,6 +1463,26 @@ def _keep_look(aid: str):
     return edit
 
 
+def _view_parts(aid, parts: list[str]) -> list[tuple[str, str | None]]:
+    """A screen for /read or the re-read after /use, as (plain, markup) per message: in the
+    terminal's look when it is on (owner 22.12.2026: "I did /use and /read, and there they
+    did not change"), else the parts as they are with markup None."""
+    if not aid or not tg_format.on(aid):
+        return [(p, None) for p in parts]
+    return tg_format.parts("\n".join(parts))
+
+
+async def _send_view(send, plain: str, markup: str | None):
+    """One message of a screen: the markup as HTML; refused, the same as text."""
+    if markup is None:
+        return await send(plain)
+    try:
+        return await send(markup, **HTML)
+    except BadRequest as e:
+        _convo("SEND-PLAIN", f"{type(e).__name__}: {e}", "view")
+        return await send(plain)
+
+
 async def _post_final(message, text: str, aid: str) -> None:
     final = cap_reply(text) if text else "(agent finished with no text reply)"
     log.info("OUT #%s reply chars=%d preview=%r", aid, len(final), final[:160])
@@ -1712,16 +1732,16 @@ async def auto_read(send, aid: str, chat_id: int, new: bool = False) -> None:
     parts = await read_view(aid, wait=True, new=new)
     head = "📺 " + await asyncio.to_thread(target_label, aid)
     parts[0] = f"{head}\n{parts[0]}"
-    for part in parts:
+    for part, markup in _view_parts(aid, parts):
         if await asyncio.to_thread(get_current, chat_id) != aid:
             _convo("AUTO-READ-DROP", part, f"{aid}: another terminal was picked meanwhile")
             return
         try:
-            await send(part)
+            await _send_view(send, part, markup)
         except TelegramError as e:
             _convo("SEND-FAIL", f"{type(e).__name__}: {e}", f"auto-read {aid}")
             return
-        _convo("AUTO-READ", part, f"{aid}")
+        _convo("AUTO-READ", part, f"{aid}" + (" html" if markup is not None else ""))
     sm = await screen_menu(aid)
     if sm and await asyncio.to_thread(get_current, chat_id) == aid:
         try:
@@ -1757,8 +1777,8 @@ def _after_pick(chat_id: int, send, aid, new: bool = False) -> None:
 
 
 def _chat_sender(bot, chat_id: int):
-    async def send(text: str, reply_markup=None):
-        return await bot.send_message(chat_id, text, reply_markup=reply_markup)
+    async def send(text: str, reply_markup=None, **k):
+        return await bot.send_message(chat_id, text, reply_markup=reply_markup, **k)
     return send
 
 
@@ -2244,8 +2264,9 @@ async def cmd_read(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # the screen while loaded; not loaded: Claude's last reply from the
     # transcript, never loading it (read_view)
     cur = resolve_current(update.effective_chat.id)
-    for part in await read_view(cur):
-        await update.message.reply_text(part)
+    for part, markup in _view_parts(cur, await read_view(cur)):
+        await _send_view(update.message.reply_text, part, markup)
+        _convo("READ", part, f"{cur}" + (" html" if markup is not None else ""))
     sm = await screen_menu(cur)
     if sm:
         await update.message.reply_text(sm[0], reply_markup=sm[1])
