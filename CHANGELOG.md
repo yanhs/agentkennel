@@ -2,6 +2,14 @@
 
 All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 
+## v2.8.8 — Telegram: a terminal's own bot carries only its messages; question answers as buttons
+
+- **A terminal's own bot is quiet.** It brings that terminal's own messages (`tg_tell.py`) and its questions, as plain text with no header and no "reply to this message" line. What you write to that bot goes to the terminal, and when its turn ends you get one plain message with the answer: no live window, no tool lines, no edits. The terminal's screen stays in the main bot, which follows it as before and does not repeat the turns you started through its own bot.
+- **A board question comes to Telegram with its answers as buttons.** `tracker.py ask ... --options "yes|no" --tg` puts the options under the message. A tap answers the question once, in the terminal that asked, and the message shows the choice with a ✅; a second tap, or a tap by someone else, is turned away. You can still reply in your own words.
+- **The main bot retells only the turns you started.** A turn started by another terminal's message, a timer or a background task is no longer pushed to the chat; a background task's turn is still shown when it continues one of yours.
+- **Telegram: your request, the answer and the tools can look different** (bold request, tool lines in code, output in a quote block that folds when long). It is set per terminal in `.sessions/tg_format_on.json` (a list of terminal ids, or `["*"]` for all). **A fresh install has it off**: the chat looks as in v2.8.7 until you turn it on.
+- **A terminal comes back on its own model.** After a reload or a server restart a terminal used to start on the last model anyone picked with `/model` (Claude Code saves that as the default for all). Now it starts on the model its own conversation used; a terminal on the default model still starts with a bare `--resume`.
+
 ## v2.8.7 — Installs on the first try; a security model; a terminal can have its own bot
 
 - **The installer, for someone who has never seen it.** Without systemd (a container, LXC) it stops at once, before changing anything, and points to the Docker sandbox. Run as root on a root-only VPS, it offers to create a user with sudo (`deck`) and tells you to `su - deck` and run it again; no terminal or no "yes" gives the old refusal. apt and npm output goes to `~/.cache/agentkennel/install.log`, one line per step on screen, and a failed step shows the end of the log. The certificate wait shows dots and seconds, and says plainly when it falls back to a self-signed certificate. The one-liner saves `install.sh` first, so a failed download stops loudly. Tested from scratch in clean Ubuntu 24.04 and 22.04 containers, both paths.
