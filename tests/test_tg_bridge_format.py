@@ -1,5 +1,4 @@
-"""The bridge's new look is per terminal (tg_format.on). Off — the sending is what v2.8.7
-sent, call for call; on — HTML, and markup Telegram refuses goes again as plain text."""
+"""The bridge's new look is per terminal (tg_format.on). Off — plain text; on — HTML, and markup Telegram refuses goes again as plain text."""
 import asyncio
 import json
 import os
@@ -68,12 +67,15 @@ def run(msg):
     asyncio.run(tb.stream_live(msg, "cs-" + AID, None, set(), aid=AID, user_text="hi"))
 
 
-def test_off_sends_exactly_what_it_sent_before(screen):
+SIGNED = SCREEN + "\n\n— " + AID      # AID is in no list: the signature is its code alone
+
+
+def test_off_is_plain_text_with_the_signature(screen):
     m = Msg()
     run(m)
     live, final = m.calls[0], m.calls[-1]
-    assert live == (SCREEN, (), {})                              # v2.8.7: edit_text(shown)
-    assert final == (SCREEN, (), {"reply_markup": None})         # v2.8.7: _safe_edit
+    assert live == (SIGNED, (), {})
+    assert final == (SIGNED, (), {"reply_markup": None})
     assert all("parse_mode" not in k for _, _, k in m.calls)
 
 
@@ -101,7 +103,7 @@ def test_refused_markup_goes_as_text(screen):
     screen.write_text(json.dumps([AID]))
     m = Msg(refuse_markup=True)
     run(m)
-    assert m.calls and m.calls[-1][0] == SCREEN                  # the answer still arrives
+    assert m.calls and m.calls[-1][0] == SIGNED                  # the answer still arrives
     assert all("parse_mode" not in k for _, _, k in m.calls)
 
 
@@ -173,7 +175,7 @@ def test_use_and_read_come_in_the_look(reread, cmd):
 def test_use_and_read_off_send_what_they_sent(reread, cmd):
     s = Sink()
     cmd(s)
-    want = ("📺 «CEO» · " + AID + "\n" + SCREEN) if cmd is use else SCREEN
+    want = ("📺 «CEO» · " + AID + "\n" + SIGNED) if cmd is use else SIGNED
     assert s.got == [(want, {})]
 
 
@@ -184,3 +186,52 @@ def test_use_and_read_refused_markup_goes_as_text(reread, cmd):
     cmd(s)
     assert s.got and all("parse_mode" not in k for _, k in s.got)
     assert SCREEN in "\n".join(t for t, _ in s.got)
+
+
+# ── the signature (owner 22.12.2026: "sign the terminal at the bottom, it is not always clear") ──
+
+@pytest.fixture
+def android(monkeypatch):
+    monkeypatch.setattr(tb, "topic_entry", lambda key, include_archived=False: {"id": key, "name": "R&D <Android>"})
+    return "— R&D <Android> · " + AID, "<i>— R&amp;D &lt;Android&gt; · " + AID + "</i>"
+
+
+@pytest.mark.parametrize("on", [True, False])
+@pytest.mark.parametrize("head", ["", "🔔 «x» continues:"])
+def test_every_live_and_final_message_ends_with_the_signature(screen, android, monkeypatch, on, head):
+    plain, html = android
+    long = "\n".join("line " + "x" * 90 for _ in range(150)) + "\n\nDone."
+    monkeypatch.setattr(tb, "_screen_mirror", lambda pane, ut="": long)
+    monkeypatch.setattr(tb, "turn_state", lambda p, b: (long, long, False))
+    screen.write_text(json.dumps([AID] if on else []))
+    m = Msg()
+    asyncio.run(tb.stream_live(m, "cs-" + AID, None, set(), aid=AID, user_text="hi", head=head))
+    texts = [t for t, _, _ in m.calls + m.sent]
+    assert len(m.sent) >= 2                                       # a long final, in parts
+    for t in texts:
+        assert t.endswith("\n" + (html if on else plain)) and t.count("— R&") == 1
+        assert tg_format.visible_len(t) <= 4096
+    assert "sign" not in tb._last_final.get("cs-" + AID, "") and plain not in tb._last_final["cs-" + AID]
+
+
+@pytest.mark.parametrize("on", [True, False])
+@pytest.mark.parametrize("cmd", [use, read])
+def test_use_and_read_end_with_the_signature(reread, android, cmd, on):
+    reread.write_text(json.dumps([AID] if on else []))
+    s = Sink()
+    cmd(s)
+    assert s.got and all(t.endswith("\n" + android[1 if on else 0]) for t, _ in s.got)
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_a_continued_window_is_signed_and_fits(screen, android, on):
+    screen.write_text(json.dumps([AID] if on else []))
+    m = Msg()
+    asyncio.run(tb._keep_look(AID)(m, "a & b\n" * 800 + "continued below"))
+    text = m.calls[-1][0]
+    assert text.endswith("continued below\n\n" + android[1 if on else 0])
+    assert tg_format.visible_len(text) <= 4096
+
+
+def test_no_terminal_no_signature():
+    assert tb._sign("") == "" == tb._sign(None)

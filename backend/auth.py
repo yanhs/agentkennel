@@ -24,9 +24,9 @@ from backend.auth_pages import LOGIN_HTML, _LOGIN_USER_FIELD, _FRAME_BREAKOUT, _
 
 LOGIN_GUARD = LoginGuard()      # failed logins per visitor (backend/login_guard.py)
 
-# A successful login is the server's sudo (the agents run without asking), so a new or
-# changed password is at least this long (security review 21.12.2026; was 6).
-PW_MIN = 12
+# A new or changed password is at least this long (12 in v2.8.7 and v2.8.8; the owner
+# took it back on 22.12.2026).
+PW_MIN = 6
 
 
 def new_password_problem(new: str, new2: str) -> str:
@@ -34,7 +34,7 @@ def new_password_problem(new: str, new2: str) -> str:
     if new != new2:
         return f"Passwords must match ({PW_MIN}+ characters)"
     if len(new) < PW_MIN:
-        return f"Use at least {PW_MIN} characters: this password opens the whole server"
+        return f"Use at least {PW_MIN} characters"
     return ""
 
 

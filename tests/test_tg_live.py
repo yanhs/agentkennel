@@ -91,7 +91,7 @@ def test_read_sends_the_question_as_buttons(monkeypatch):
         effective_chat = type("C", (), {"id": 5})()
 
     asyncio.run(tb.cmd_read(Upd(), None))
-    assert sent[0] == ("the screen", None)
+    assert sent[0] == ("the screen\n\n— #6", None)
     text, kb = sent[-1]
     assert "Do you want to proceed?" in text
     datas = [b.callback_data for row in kb.inline_keyboard for b in row]
@@ -290,7 +290,7 @@ def test_a_second_message_continues_the_first_reply_in_one_window(monkeypatch, t
     assert streams[1]["msg"] is placeholders[1]
     assert streams[1]["baseline"] == {"first"}               # the whole turn, from the first message
     assert streams[1]["user_text"] == "check the site"
-    assert placeholders[0].edits[-1].endswith("⤵️ continued below")
+    assert placeholders[0].edits[-1].endswith("⤵️ continued below\n\n— #6")
     assert "working on: check the site" in placeholders[0].edits[-1]
 
 
@@ -352,7 +352,7 @@ def test_picking_the_same_terminal_moves_the_live_window_below(monkeypatch):
         await asyncio.sleep(0.1)
         live = [e for e in tg_live._live.values() if not e.task.done()]
         assert len(live) == 1 and live[0].message is sent[-1]     # the newest message is live
-        assert old.edits[-1].endswith("⤵️ continued below")
+        assert old.edits[-1].endswith("⤵️ continued below\n\n— #6")
         assert first.done()
         live[0].task.cancel()
     asyncio.run(go())

@@ -2,6 +2,14 @@
 
 All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 
+## v2.8.9 — The password minimum is 6 characters again; Telegram messages signed with the terminal
+
+- **The dashboard password is at least 6 characters again**, as before v2.8.7 (v2.8.7 and v2.8.8 asked for 12). It applies on the setup page and in Change password; a password set earlier keeps working. The security headers and the lockout after wrong passwords stay.
+- **Telegram: every message with a terminal's text ends with a signature**: the terminal's name in the panel and its code, `— Android · de36ebcc`. It stands under the live reply, the final, a retold turn, `/use` and `/read`.
+- **Telegram: the short notes Claude Code shows between tool calls come through.** They stand in the same message, above the answer.
+- **Telegram: `/use` and `/read` show the screen in the same look** as the live reply, on terminals where the look is turned on (a fresh install has it off).
+- **Telegram: the input box's border is gone.** Claude Code now writes the conversation's title into it, and that line got into the chat.
+
 ## v2.8.8 — Telegram: a terminal's own bot carries only its messages; question answers as buttons
 
 - **A terminal's own bot is quiet.** It brings that terminal's own messages (`tg_tell.py`) and its questions, as plain text with no header and no "reply to this message" line. What you write to that bot goes to the terminal, and when its turn ends you get one plain message with the answer: no live window, no tool lines, no edits. The terminal's screen stays in the main bot, which follows it as before and does not repeat the turns you started through its own bot.

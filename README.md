@@ -68,7 +68,7 @@ docker compose up -d --wait && docker compose logs agentkennel | grep setup
 > touch the host. [Safety](#-safety-what-agents-never-do-without-you) lists what they never
 > do without you; the [Security model](#-security-model) says what the password guards.
 
-**Latest: v2.8.8** — a terminal's own Telegram bot carries only its messages and one final answer, board questions come with answer buttons, the main bot retells only the turns you started, and a terminal comes back on its own model. [CHANGELOG](CHANGELOG.md)
+**Latest: v2.8.9** — the password minimum is 6 characters again, and Telegram messages end with the terminal's name and code. [CHANGELOG](CHANGELOG.md)
 
 ## How it compares
 
@@ -239,9 +239,9 @@ AgentKennel puts a shell on the internet behind one password. Plainly:
   and the agents run Claude Code with `--dangerously-skip-permissions`, as your user, with
   your sudo (in the Docker sandbox: root inside the container). If you can, let only a VPN
   such as Tailscale, or your own addresses in the provider's firewall, reach the dashboard.
-- **12 characters at least.** A new or changed password must be 12+ characters (one set
-  before this rule keeps working; change it with **⋯ → Password**). Five wrong passwords in
-  15 minutes lock that address out for 15 minutes; there is no server-wide ban (fail2ban).
+- **Wrong passwords lock the address out.** Five in 15 minutes lock that address out for
+  15 minutes; there is no server-wide ban (fail2ban). Change the password with
+  **⋯ → Password**.
 - **Set the password right away.** A new install's HTTPS name (`<ip>.sslip.io` or your
   domain) shows up in public certificate logs within minutes, and scanners watch those logs.
   Only the one-time setup link can set the password, and it stays valid until it is used:

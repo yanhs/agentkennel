@@ -1919,7 +1919,7 @@ def test_read_topic_in_legacy_terminal_shows_its_screen(world, monkeypatch):
     seen = []
     monkeypatch.setattr(tb, "capture", lambda s, lines=200: seen.append(s) or "the screen")
     replies = run_cmd(tb.cmd_read, [])
-    assert seen == ["claude-terminal-2"] and replies[-1][0] == "the screen"
+    assert seen == ["claude-terminal-2"] and replies[-1][0].startswith("the screen\n\n— ")
 
 
 def test_esc_and_enter_reach_the_legacy_terminal(world, monkeypatch):
@@ -1968,8 +1968,8 @@ def test_read_unloaded_topic_clips_a_long_reply(world, monkeypatch, tmp_path):
     monkeypatch.setattr(tb, "transcript_path", lambda aid: str(f))
     tb.set_current(CHAT, "aaaa1111")
     replies = run_cmd(tb.cmd_read, [])
-    assert len(replies) == 1 and len(replies[0][0]) <= tb.TG_LIMIT
-    assert replies[0][0].endswith("END")
+    assert len(replies) == 1 and len(replies[0][0]) <= tb.TG_EDIT_LIMIT
+    assert replies[0][0].split("\n\n— ")[0].endswith("END")       # then the signature
 
 
 def test_read_unloaded_topic_without_transcript(world, monkeypatch):

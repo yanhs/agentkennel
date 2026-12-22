@@ -172,10 +172,15 @@ def _is_border(line):
     return len(s) > 10 and set(s) <= set("─━═")
 
 
+# The input box's top border with the conversation's title in it (Claude Code 2.1.356):
+# "──────── Title ─", from the first column. An answer's own lines are always indented.
+_BOX_TITLE_RE = re.compile(r"^─{3,} \S.* ─+$")
+
+
 def drop_program_notices(lines):
     """`lines` (ANSI-stripped, indentation kept) without hook output blocks, the
-    program's update notices and anything under the bottom status bar. A dropped
-    block leaves one blank line."""
+    program's update notices, the input box's titled border and anything under the
+    bottom status bar. A dropped block leaves one blank line."""
     # the bar sits right under the input box's bottom border, so the agent's own
     # words about "bypass permissions on" never count as one
     bar = next((i for i in range(len(lines) - 1, 0, -1)
@@ -183,6 +188,7 @@ def drop_program_notices(lines):
                 and any(_is_border(l) for l in lines[max(0, i - 3):i])), None)
     if bar is not None:
         lines = lines[:bar + 1]
+    lines = [l for l in lines if not _BOX_TITLE_RE.match(l.rstrip())]
     out, in_hook = [], False
     for line in lines:
         s = line.strip()

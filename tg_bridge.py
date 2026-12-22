@@ -73,6 +73,7 @@ import tg_forwarded
 import tg_ask_buttons        # a board question's answers as buttons
 import tg_format             # request, answer and tools look different (per terminal)
 import tg_live               # one live reply window per terminal
+import tg_sign               # the last line of a message: whose text it is
 import tg_pins               # terminals with a bot of their own
 import tg_follow             # turns the agent starts by itself
 import tg_transcript         # the transcript, read as it grows
@@ -1463,13 +1464,30 @@ async def _send_look(bot, chat_id: int, plain: str, markup: str, retries: int = 
     return m
 
 
-def _keep_look(aid: str):
-    """The edit for a stopped window ("continued below"): in the terminal's look."""
-    if not aid or not tg_format.on(aid):
-        return _safe_edit
+def _sign(aid) -> str:
+    """The signature line of a terminal's messages (tg_sign), by its name in the panel."""
+    key = str(aid or "")
+    e = topic_entry(key, include_archived=True) if key and is_topic(key) else None
+    return tg_sign.line(e.get("name") if e else "", key)
 
+
+def _signed(aid, looks: list[tuple[str, str | None]]) -> list[tuple[str, str | None]]:
+    """(plain, markup or None) messages, each with the terminal's signature under it."""
+    sign = _sign(aid)
+    return [(tg_sign.plain(p, sign), None if m is None else tg_sign.markup(m, sign))
+            for p, m in looks]
+
+
+def _keep_look(aid: str):
+    """The edit for a stopped window ("continued below"): in the terminal's look, signed."""
     async def edit(message, text: str, **k) -> bool:
-        return await _edit_look(message, text, tg_format.fit(text))
+        sign = await asyncio.to_thread(_sign, aid)
+        size = TG_EDIT_LIMIT - tg_sign.room(sign)
+        text = text[-size:]
+        plain = tg_sign.plain(text, sign)
+        if not aid or not tg_format.on(aid):
+            return await _safe_edit(message, plain, **k)
+        return await _edit_look(message, plain, tg_sign.markup(tg_format.fit(text, size), sign))
     return edit
 
 
@@ -1478,8 +1496,8 @@ def _view_parts(aid, parts: list[str]) -> list[tuple[str, str | None]]:
     terminal's look when it is on (owner 22.12.2026: "I did /use and /read, and there they
     did not change"), else the parts as they are with markup None."""
     if not aid or not tg_format.on(aid):
-        return [(p, None) for p in parts]
-    return tg_format.parts("\n".join(parts))
+        return _signed(aid, [(p, None) for p in parts])
+    return _signed(aid, tg_format.parts("\n".join(parts)))
 
 
 async def _send_view(send, plain: str, markup: str | None):
@@ -1495,30 +1513,32 @@ async def _send_view(send, plain: str, markup: str | None):
 
 async def _post_final(message, text: str, aid: str) -> None:
     final = cap_reply(text) if text else "(agent finished with no text reply)"
-    log.info("OUT #%s reply chars=%d preview=%r", aid, len(final), final[:160])
+    sign = await asyncio.to_thread(_sign, aid)
+    log.info("OUT #%s reply chars=%d sign=%r preview=%r", aid, len(final), sign, final[:160])
     if text and tg_format.on(aid):
-        looks = tg_format.parts(final)
+        looks = _signed(aid, tg_format.parts(final))
         await _edit_look(message, *looks[0], retries=3)
         for plain, markup in looks[1:]:
             await _send_look(message.get_bot(), message.chat_id, plain, markup, retries=3)
         return
-    parts = chunk(final) or ["(empty)"]
+    parts = [tg_sign.plain(p, sign) for p in chunk(final) or ["(empty)"]]
     # retries>0: the final reply MUST land even if the stream tripped flood control
     await _safe_edit(message, parts[0], retries=3)
     for p in parts[1:]:
         await _safe_send(message.get_bot(), message.chat_id, p, retries=3)
 
 
-async def _live_look(message, shown: str) -> None:
+async def _live_look(message, shown: str, sign: str = "") -> None:
     """A live edit in the new look; markup Telegram refuses goes as text. Flood control
     and other errors reach the caller, as a plain edit's do."""
     try:
-        await message.edit_text(tg_format.fit(shown), **HTML)
+        body = tg_format.fit(shown, TG_EDIT_LIMIT - tg_sign.room(sign))
+        await message.edit_text(tg_sign.markup(body, sign), **HTML)
     except BadRequest as e:
         if "not modified" in str(e).lower():
             return
         _convo("EDIT-PLAIN", f"{type(e).__name__}: {e}", "live")
-        await message.edit_text(shown)
+        await message.edit_text(tg_sign.plain(shown, sign))
 
 
 async def stream_live(message, session: str, path: str | None, baseline: set[str],
@@ -1546,6 +1566,7 @@ async def stream_live(message, session: str, path: str | None, baseline: set[str
     settle = 0
     last_edit_t = 0.0      # when we last refreshed the live message (edit throttle)
     flood_until = 0.0      # don't touch the message until this time (flood back-off)
+    sign = await asyncio.to_thread(_sign, aid)
     mid = getattr(message, "message_id", None)
     cid = getattr(message, "chat_id", None)
     if mid and cid:
@@ -1599,14 +1620,14 @@ async def stream_live(message, session: str, path: str | None, baseline: set[str
             # so a long reply never trips Telegram's per-message edit limit (which
             # used to freeze the counter and then drop the final reply).
             now = loop.time()
-            shown = ((f"{head}\n" if head else "") + (mir or "⏳ …"))[-(TG_EDIT_LIMIT - 4):]
+            shown = ((f"{head}\n" if head else "") + (mir or "⏳ …"))[-(TG_EDIT_LIMIT - 4 - tg_sign.room(sign)):]
             if (shown != last_shown and now >= flood_until
                     and now - last_edit_t >= _live_edit_interval(now - start)):
                 try:
                     if tg_format.on(aid):
-                        await _live_look(message, shown)
+                        await _live_look(message, shown, sign)
                     else:
-                        await message.edit_text(shown)
+                        await message.edit_text(tg_sign.plain(shown, sign))
                     _convo("EDIT-OK", shown, "live")
                     tg_live.note_shown(session, shown)
                     last_shown = shown
