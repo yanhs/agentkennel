@@ -84,3 +84,26 @@ def test_a_tail_read_starts_at_a_whole_line(tmp_path):
 def test_a_missing_transcript_has_no_records(tmp_path):
     assert tb._records(str(tmp_path / "none.jsonl")) == []
     assert tb._records(None) == []
+
+
+def _rec(uuid, stop, *blocks):
+    return json.dumps({"type": "assistant", "uuid": uuid,
+                       "message": {"stop_reason": stop, "content": list(blocks)}}) + "\n"
+
+
+def test_the_notes_shown_on_screen_come_in_the_same_message(tmp_path):
+    """Claude Code shows a short note between tool calls ("... · summary"); the transcript
+    keeps it as the text of a thinking block. Owner 22.12.2026: "this line did not reach
+    Telegram". It stands in the turn's one message, in order, above the answer."""
+    p = tmp_path / "t.jsonl"
+    tool = {"type": "tool_use", "name": "Bash", "input": {"command": "ls"}}
+    p.write_text(_rec("n0", "tool_use", {"type": "thinking", "thinking": "", "signature": "x"})
+                 + _rec("n1", "tool_use", {"type": "thinking", "thinking": "Putting it back.\n\n"})
+                 + _rec("n2", "tool_use", tool)
+                 + _rec("n3", "end_turn", {"type": "text", "text": "Done: it is back."}))
+    live, final, done = tb.turn_state(str(p), set())
+    assert done and final == "Putting it back.\n\nDone: it is back."
+    assert live.index("Putting it back.") < live.index("🔧") < live.index("Done: it is back.")
+    assert tb.last_reply(str(p)) == "Done: it is back."          # /read of an unloaded one: the answer
+    assert tb._parse_record(_rec("n1", "tool_use", {"type": "thinking", "thinking": "Note"})
+                            .encode())["text"] == ""              # not the answer: own bot, follow

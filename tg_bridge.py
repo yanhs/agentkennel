@@ -959,6 +959,15 @@ def _record_parts(msg: dict) -> tuple[str, str]:
     return "\n".join(texts).strip(), "\n".join(tools).strip()
 
 
+def _record_note(msg: dict) -> str:
+    """The short note Claude Code shows between tool calls ("... · summary"): the text of a
+    thinking block. Most of these blocks are empty, and then nothing is on the screen."""
+    content = msg.get("content")
+    return "\n".join(t for b in (content if isinstance(content, list) else [])
+                     if isinstance(b, dict) and b.get("type") == "thinking"
+                     for t in [(b.get("thinking") or "").strip()] if t)
+
+
 def _render_record(msg: dict) -> str:
     """Text + tool one-liners combined (live view / tests)."""
     text, tools = _record_parts(msg)
@@ -966,7 +975,7 @@ def _render_record(msg: dict) -> str:
 
 
 def _parse_record(raw: bytes) -> dict | None:
-    """One transcript line -> {uuid, text, tools, stop}, or None: not an assistant message,
+    """One transcript line -> {uuid, text, note, tools, stop}, or None: not an assistant message,
     a model=='<synthetic>' limit notice, or isSidechain subagent chatter."""
     try:
         obj = json.loads(raw)
@@ -978,7 +987,7 @@ def _parse_record(raw: bytes) -> dict | None:
     if not isinstance(msg, dict) or msg.get("model") == "<synthetic>":
         return None
     text, tools = _record_parts(msg)
-    return {"uuid": obj.get("uuid", ""), "text": text, "tools": tools,
+    return {"uuid": obj.get("uuid", ""), "text": text, "note": _record_note(msg), "tools": tools,
             "stop": msg.get("stop_reason")}
 
 
@@ -1031,13 +1040,14 @@ def baseline_uuids(path: str | None) -> set[str]:
 def turn_state(path: str | None, baseline: set[str]) -> tuple[str, str, bool]:
     """For the agent's NEW output since `baseline`: (live, final, done).
       live  = text + tool one-liners (progress view);
-      final = text only — or tool one-liners if there's no text — the clean reply;
+      final = text only — or tool one-liners if there's no text — the clean reply, with
+              the notes the screen showed on the way above it (owner 22.12.2026);
       done  = the turn finished (a new record has a TERMINAL stop_reason, not
               'tool_use'). `done` is what stops the bot from posting a mid-turn
               '🔧 Bash:' line as the answer."""
     new = [r for r in _records(path) if r["uuid"] and r["uuid"] not in baseline]
-    live = "\n".join(p for r in new for p in (r["text"], r["tools"]) if p).strip()
-    text = "\n".join(r["text"] for r in new if r["text"]).strip()
+    live = "\n".join(p for r in new for p in (r["note"], r["text"], r["tools"]) if p).strip()
+    text = "\n".join(p for r in new for p in (r["note"] and r["note"] + "\n", r["text"]) if p).strip()
     tools = "\n".join(r["tools"] for r in new if r["tools"]).strip()
     done = any(r["stop"] in TERMINAL_STOPS for r in new)
     return live, (text or tools), done
