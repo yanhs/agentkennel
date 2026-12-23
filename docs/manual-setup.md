@@ -134,7 +134,8 @@ The three safety guards are described in the README's
 default `~/.claude/CLAUDE.md` if there is none; `install.sh` does the same in your own
 `~/.claude`, which every Claude Code session of yours reads. There each hook first looks for
 `AGENTKENNEL_SESSION`, which only AgentKennel's terminals have, and does nothing in any other
-session (`install_guards.py --everywhere` leaves that check out). `--uninstall` takes the hooks and
+session. `install_guards.py --everywhere` leaves that check out, `--panel-only` puts it back; hooks an earlier
+version installed keep acting in every session until you say so. `--uninstall` takes the hooks and
 the rules out again; files nobody changed since are put back as they were, byte for byte.
 `./start.sh` only prints a hint; run `AGENTKENNEL_GUARDS=1 ./start.sh` (or
 `python3 hooks/install_guards.py`) to install them, `python3 hooks/install_guards.py

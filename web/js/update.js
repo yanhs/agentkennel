@@ -74,13 +74,20 @@
     it.textContent = sum[0];
   }
 
+  // where the safety hooks act, and the command that changes it (hooks/install_guards.py says it)
+  function hooksLine(last) {
+    const s = (last.steps || []).find(s => s.ok && /guard hooks/.test(s.step));
+    const line = s && String(s.detail || '').split('\n').find(l => l.startsWith('The safety hooks'));
+    return line ? ' ' + line : '';
+  }
+
   function message(d) {
     const j = d.job, last = d.last;
     if (j && j.state === 'lost') return [j.error || 'The update stopped.', 'bad'];
     if (j) return ['Updating: ' + (j.step || 'starting') + '. The panel restarts by itself; your terminals keep running.', 'warn'];
     if (last) {
       if (last.state === 'done') return ['Updated from v' + last.from + ' to v' + last.to + '.' +
-        (last.todo && last.todo.length ? ' ' + last.todo.join(' ') : ''), 'good'];
+        (last.todo && last.todo.length ? ' ' + last.todo.join(' ') : '') + hooksLine(last), 'good'];
       let t = (last.state === 'refused' ? 'Not updated: ' : 'The update failed at ' + (last.step || 'a step') + ': ') + (last.error || 'unknown error') + '.';
       if (last.state === 'refused') t += ' Nothing was changed.';
       if (last.state === 'rolled-back') t += ' Rolled back: v' + last.from + ' runs as before.';

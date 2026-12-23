@@ -125,8 +125,9 @@ REPLACED = ((TDD_MARK, OLD_TDD_MD, TDD_MD), (TDD_MARK, V290_TDD_MD, TDD_MD),
             (_WEB, OLD_WEB_MD, ""), (_WEB, WEB_MD, ""), (_FILES, FILES_MD, ""))
 
 
-def refreshed(text: str) -> str:
-    if text.startswith(_OLD_TOP):
+def refreshed(text: str, narrow: bool = True) -> str:
+    """narrow: the hooks act only in the panel's terminals, and the rules' heading says so too."""
+    if narrow and text.startswith(_OLD_TOP):
         text = CLAUDE_MD[:CLAUDE_MD.index("## Put")] + text[text.index("## Put"):]
     for mark, was, now in REPLACED:
         for m in (mark, mark.replace("<!-- agentkennel-", "<!-- agentdeck-", 1)):

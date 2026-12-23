@@ -57,8 +57,8 @@ sudo. That is what lets them work while you are away, and why this belongs on a 
 - Your own Claude login: a Pro/Max subscription or an API key.
 - `curl` (`sudo apt install -y curl` on a minimal image).
 - **Already use Claude Code under this user?** The installer also writes outside its own folder, into
-  `~/.claude`, which **every** Claude Code session of that user reads: hooks in `settings.json` (they
-  act only in AgentKennel's terminals; in your other sessions they do nothing) and rules in
+  `~/.claude`, which **every** Claude Code session of that user reads: hooks in `settings.json` (on a
+  new install they act only in AgentKennel's terminals; in your other sessions they do nothing) and rules in
   `CLAUDE.md` (a new file if you have none, otherwise one section at its end). Your own settings and
   text stay. `AGENTKENNEL_GUARDS=0` before `bash install.sh` writes neither; `--uninstall` takes both out.
 
@@ -100,7 +100,7 @@ docker compose up -d --wait && docker compose logs agentkennel | grep setup
 > for these questions are new: tested against the bridge, not yet in a live chat.) The task
 > board can't answer these: it is for the questions agents ask in their own words.
 
-**Latest: v2.10.1** — the hooks act only in AgentKennel's own terminals, not in your other Claude Code sessions, and the uninstall takes everything back out of `~/.claude`. [CHANGELOG](CHANGELOG.md)
+**Latest: v2.10.1** — on a new install the hooks act only in AgentKennel's own terminals, not in your other Claude Code sessions (an update keeps what you have), and the uninstall takes everything back out of `~/.claude`. [CHANGELOG](CHANGELOG.md)
 
 ## How it compares
 

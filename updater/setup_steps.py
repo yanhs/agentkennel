@@ -59,8 +59,8 @@ def run_steps(install_dir, home, env=None, run=None):
                "--services-dir", f"{workdir.rstrip('/')}/.services"]
         r = run(cmd, capture_output=True, text=True, timeout=120)
         out.append({"step": "guard hooks", "ok": r.returncode == 0,
-                    "detail": ((r.stdout if r.returncode == 0 else r.stderr or r.stdout)
-                               or "").strip()[-300:]})
+                    "detail": ((r.stdout or "").strip()[:400] if r.returncode == 0
+                               else (r.stderr or r.stdout or "").strip()[-300:])})
     return out
 
 

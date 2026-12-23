@@ -1078,7 +1078,7 @@ install_guards() {
     --hooks-dir "$DIR/hooks" --tracker-state "$DIR/.sessions/tasks-state.json" \
     --claude-md "$HOME/.claude/CLAUDE.md" --tracker "$DIR/tasks-dashboard/tracker.py" \
     --services-dir "$WORKDIR/.services" --backup-dir "$(dirname "$CONF_FILE")/claude-before"
-  say "written to ~/.claude: hooks in settings.json (they act only in the panel's terminals) and rules in CLAUDE.md"
+  say "written to ~/.claude: hooks in settings.json and rules in CLAUDE.md"
   say "(every Claude Code session of yours reads that CLAUDE.md; --uninstall takes both out again)"
 }
 

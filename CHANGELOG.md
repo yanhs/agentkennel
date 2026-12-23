@@ -4,12 +4,13 @@ All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 
 ## v2.10.1 — The installer leaves your other Claude Code sessions alone, and the uninstall leaves nothing behind
 
-- **The hooks act only in AgentKennel's terminals.** They are written into `~/.claude/settings.json`, which every
+- **On a new install the hooks act only in AgentKennel's terminals.** They are written into `~/.claude/settings.json`, which every
   Claude Code session of that user reads, and until now they acted in all of them: a session opened over SSH had its
   first file edit blocked until the task was on the board. Now each hook first looks for `AGENTKENNEL_SESSION`, which
   only the panel's terminals have. That holds for the safety hooks (signals, mail, keys) too: in a session you open
-  yourself they no longer act. Want them everywhere, as before:
-  `python3 ~/agentkennel/hooks/install_guards.py --everywhere`. In Docker nothing changes.
+  yourself they don't act. **An install that is already there keeps what it has:** an update leaves the hooks acting in every
+  session, and the panel says so after the update. To switch: `python3 ~/agentkennel/hooks/install_guards.py --panel-only`,
+  or the same with `--everywhere`. In Docker nothing changes.
 - **`--uninstall` also takes the rules out of `~/.claude/CLAUDE.md`.** They stayed, and told every session to use a
   board that `--purge` had deleted. Files nobody changed since the install are put back byte for byte; otherwise only
   AgentKennel's parts go. A section you edited stays, and the uninstall says so.

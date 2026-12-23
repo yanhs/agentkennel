@@ -125,5 +125,77 @@ def test_the_hooks_act_only_in_the_panels_terminals(home):
 def test_everywhere_is_a_choice(home):
     run(home, "--everywhere")
     assert _first_edit(home, "") == 2
-    run(home)
+    run(home, "--panel-only")
     assert _first_edit(home, "") == 0
+
+
+# --- an update leaves the hooks' scope as it was (23.12.2026: 2.10.1 made "only the panel's
+# terminals" the default; whoever relied on the hooks in every session must not lose them)
+
+def ours(home):
+    d = json.loads((home / ".claude/settings.json").read_text())
+    return [h["command"] for l in d["hooks"].values() for g in l for h in g["hooks"] if str(REPO / "hooks") in h["command"]]
+
+
+def old_install(home):
+    """The hooks as v2.10.0 wrote them: no look for AGENTKENNEL_SESSION."""
+    run(home, "--everywhere")
+    assert ours(home) and not any("AGENTKENNEL_SESSION" in c for c in ours(home))
+    return (home / ".claude/settings.json").read_bytes()
+
+
+def test_an_update_keeps_the_hooks_in_every_session(home, capsys):
+    was = old_install(home)
+    capsys.readouterr()
+    run(home)
+    assert (home / ".claude/settings.json").read_bytes() == was
+    said = capsys.readouterr().out
+    assert "every" in said and "--panel-only" in said
+
+
+def test_an_update_keeps_panel_only(home, capsys):
+    run(home)
+    was = ours(home)
+    capsys.readouterr()
+    run(home)
+    assert ours(home) == was and all(c.startswith(G.ONLY_OURS) for c in was)
+    assert "--everywhere" in capsys.readouterr().out
+
+
+def test_after_an_update_the_mail_hook_still_acts_in_a_session_opened_by_hand(home):
+    old_install(home)
+    run(home)
+    cmd = next(c for c in ours(home) if "guard_email.py" in c)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("AGENTKENNEL")}
+    call = json.dumps({"tool_name": "Bash", "tool_input": {"command": "echo hi | mail someone@example.com"}})
+    assert subprocess.run(cmd, shell=True, input=call, text=True, env=env, capture_output=True).returncode == 2
+
+
+@pytest.mark.parametrize("flag, everywhere", [("--panel-only", False), ("--everywhere", True)])
+def test_switching_by_the_printed_command_changes_only_the_scope(home, flag, everywhere):
+    old_install(home) if not everywhere else run(home)
+    before = [c.replace(G.ONLY_OURS, "") for c in ours(home)]
+    G.main(["--settings", str(home / ".claude/settings.json"), flag])       # nothing else is typed
+    assert [c.replace(G.ONLY_OURS, "") for c in ours(home)] == before       # the board's file is still named
+    assert all(c.startswith(G.ONLY_OURS) != everywhere for c in ours(home))
+
+
+def test_the_rules_text_is_not_narrowed_while_the_hooks_act_everywhere(home):
+    from retired_rules import V2100_BASE_MD
+    old_install(home)
+    md = home / ".claude/CLAUDE.md"
+    md.write_text(V2100_BASE_MD.format(tracker="/x/tracker.py"))
+    run(home)
+    assert "AGENTKENNEL_SESSION" not in md.read_text()
+    run(home, "--panel-only")
+    assert "AGENTKENNEL_SESSION" in md.read_text()
+
+
+def test_the_panel_says_where_the_hooks_act_after_an_update(home, capsys):
+    """web/js/update.js shows the line that starts with these words; an update stores 400 characters."""
+    old_install(home)
+    capsys.readouterr()
+    run(home)
+    said = capsys.readouterr().out.strip()[:400]
+    assert said.startswith("The safety hooks act in every") and said.splitlines()[0].endswith("--panel-only")
+    assert "startsWith('The safety hooks')" in (REPO / "web/js/update.js").read_text()

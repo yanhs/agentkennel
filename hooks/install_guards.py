@@ -14,7 +14,9 @@ that is not valid JSON is left untouched (with a warning) — never overwritten.
 
 ~/.claude is read by every Claude Code session of the user, so each command first looks for
 AGENTKENNEL_SESSION, which only the panel's terminals have: in any other session the hooks do
-nothing (--everywhere leaves that check out; the Docker image uses it, it has no other sessions).
+nothing. --everywhere leaves that check out (the Docker image uses it, it has no other sessions);
+--panel-only puts it back. With neither, hooks that are already there keep the scope they have:
+an update never takes a safety hook away from the sessions it acted in.
 
   install_guards.py                          install into ~/.claude/settings.json
   install_guards.py --remove                 take them out again; with --claude-md also the
@@ -33,6 +35,7 @@ nothing (--everywhere leaves that check out; the Docker image uses it, it has no
   --backup-dir DIR       keep the files as they were before the first install there, and with
                          --remove put them back byte for byte when nothing else changed
   --everywhere           the hooks act in every session, not only in the panel's terminals
+  --panel-only           the hooks act only in the panel's terminals (a fresh install's default)
   --workdir DIR          the agents' work folder (default: the parent of --services-dir)
 
 The safety guards (2.0.1): guard_kill.py (signals only to your own process tree),
@@ -56,7 +59,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 from claude_md import CLAUDE_MD, OWN_BLOCKS, OWN_HEADERS, SERVICES_MARK, SERVICES_MD, has_mark  # noqa: E402
-from remove_guards import (backup_once, remove_rules, same_settings, strip_ours,  # noqa: E402,F401
+from remove_guards import (backup_once, is_ours, remove_rules, same_settings, strip_ours,  # noqa: E402,F401
                            take_out)
 from retired_rules import refreshed  # noqa: E402
 
@@ -66,6 +69,20 @@ GUARDS = ("guard_task_board.py", "guard_dont_stop.py", "hold_on_timer.py",
 
 PLACEHOLDER = "/path/to/agentkennel/hooks"     # in settings.example.json
 ONLY_OURS = '[ -z "$AGENTKENNEL_SESSION" ] || '     # another session: nothing runs, exit 0
+
+
+def present(hooks: dict, hooks_dir: str) -> list:
+    """The commands of ours that the settings already run."""
+    return [c for event in hooks for c in _commands(hooks, event) if is_ours(c, hooks_dir, GUARDS)]
+
+
+def tracker_state_in(commands: list) -> str:
+    """The board's file those commands name, "" when none does."""
+    for c in commands:
+        for word in shlex.split(c):
+            if word.startswith("TRACKER_STATE="):
+                return word.split("=", 1)[1]
+    return ""
 
 
 def template(hooks_dir: str, tracker_state: str, skip=(), everywhere=False) -> dict:
@@ -156,6 +173,18 @@ def write_json(path: str, data: dict) -> None:
     os.replace(tmp, path)
 
 
+def scope_line(everywhere: bool, settings: str) -> str:
+    """Where the hooks act and how to change it: the installer and the panel show it."""
+    cmd = f"python3 {shlex.quote(os.path.join(HERE, 'install_guards.py'))}"
+    if os.path.abspath(settings) != os.path.expanduser("~/.claude/settings.json"):
+        cmd += f" --settings {shlex.quote(settings)}"
+    if everywhere:
+        return ("The safety hooks act in every Claude Code session of this user. "
+                f"Only in the panel's terminals: {cmd} --panel-only")
+    return ("The safety hooks act only in the panel's terminals. "
+            f"In every Claude Code session of this user: {cmd} --everywhere")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--settings", default=os.path.expanduser("~/.claude/settings.json"))
@@ -166,7 +195,9 @@ def main(argv=None) -> int:
     ap.add_argument("--services-dir", default="")
     ap.add_argument("--workdir", default="")
     ap.add_argument("--backup-dir", default="")
-    ap.add_argument("--everywhere", action="store_true")
+    scope = ap.add_mutually_exclusive_group()
+    scope.add_argument("--everywhere", action="store_true")
+    scope.add_argument("--panel-only", action="store_true")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--remove", action="store_true")
     mode.add_argument("--check", action="store_true")
@@ -188,10 +219,16 @@ def main(argv=None) -> int:
     if a.backup_dir:
         backup_once(a.backup_dir, a.settings, a.claude_md, hooks_dir, GUARDS)
     had_file = os.path.exists(a.settings)
-    hooks = strip_ours(data.get("hooks") or {}, hooks_dir, GUARDS)
-    for event, groups in template(hooks_dir, a.tracker_state, skip, a.everywhere).items():
+    have = data.get("hooks") if isinstance(data.get("hooks"), dict) else {}
+    old = present(have, hooks_dir)
+    everywhere = a.everywhere or (not a.panel_only and any("AGENTKENNEL_SESSION" not in c for c in old))
+    if old and not workdir and (a.everywhere or a.panel_only):      # only the scope is changed
+        skip |= {g for g in GUARDS if not any(g in c for c in old)}
+    hooks = strip_ours(have, hooks_dir, GUARDS)
+    for event, groups in template(hooks_dir, a.tracker_state or tracker_state_in(old), skip, everywhere).items():
         hooks.setdefault(event, []).extend(groups)
-    for g in sorted(skip):
+    print(scope_line(everywhere, a.settings))     # first: an update keeps only the start of the output
+    for g in sorted(skip & present_in_project(workdir, hooks_dir)):
         print(f"[agentkennel] {g}: {workdir}/.claude already runs one; not added again")
     new = dict(data)
     if hooks:
@@ -209,7 +246,7 @@ def main(argv=None) -> int:
         # once, and only into the file AgentKennel wrote — a person's own CLAUDE.md is theirs
         text = _text(a.claude_md)
         if text.startswith(OWN_HEADERS):
-            fixed = refreshed(text)
+            fixed = refreshed(text, narrow=not everywhere)
             if fixed != text:
                 with open(a.claude_md, "w", encoding="utf-8", newline="") as f:
                     f.write(fixed)
