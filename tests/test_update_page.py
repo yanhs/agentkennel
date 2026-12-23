@@ -179,6 +179,9 @@ def test_docker_shows_the_command_and_no_button(browser, site):
         pg.click("#updLine")
         pg.wait_for_selector("#updCmd:visible")
         assert pg.inner_text("#updCmdText") == "docker compose pull && docker compose up -d"
+        said = pg.inner_text("#updMsg")
+        assert "docker-compose.yml" in said and "stopped" in said    # where, and what it costs
+        pg.screenshot(path=str(Path(__file__).parent / "artifacts" / "update-docker.png"))
         assert not pg.is_visible("#updGo") and not pg.is_visible("#updAutoRow")
     finally:
         ctx.close()

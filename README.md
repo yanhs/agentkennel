@@ -218,6 +218,10 @@ docker compose up -d --wait && docker compose logs agentkennel | grep setup
    ports 80 and 443) or `./https.sh your-domain.com`; `./https.sh --off` goes back.
    Plain http behind a proxy of your own: `AGENTKENNEL_SITE=:8765 docker compose up -d`.
 
+**Update:** the panel says **Update available** when a new release is out. In the AgentKennel
+folder run `docker compose pull && docker compose up -d`. Terminals, files and the password stay;
+the container restarts, so do it when no agent is working. A pinned version stays pinned.
+
 **Forgot the password?** In the AgentKennel folder:
 `docker compose exec agentkennel python3 status_server.py --reset-password` prints a new
 one-time link (put your address in front); the old password and every signed-in browser

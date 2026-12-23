@@ -6,6 +6,7 @@ All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 
 - **Telegram: the answer looks the way Claude wrote it**: bold, italics, `code`, code blocks, headings, lists, links. A table is preformatted text with its columns lined up. If Telegram refuses a message, the same words go out plain.
 - **Telegram: an answer longer than the terminal's screen comes whole.** Claude Code keeps nothing above the screen, so the start of a long answer was missing in the chat.
+- **Docker: the update window says where to run the command** and that it stops agents at work; the README has the update steps too.
 
 ## v2.9.0 — Timers keep a terminal loaded; the panel says when the Claude key is refused; a calmer, stricter login
 

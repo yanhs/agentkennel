@@ -91,6 +91,8 @@
     if (busy && busy.length) return [(busy.length === 1 ? '1 agent is' : busy.length + ' agents are') + ' working: ' + busy.join(', ') +
       '. Updating restarts the panel only, but not while they work.', 'warn'];
     if (note) return [note, ''];
+    if (d.available && d.kind === 'docker') return ['Run this on your server, in the folder with docker-compose.yml. ' +
+      'It restarts the container: conversations and files stay, but an agent at work is stopped.', ''];
     if (d.error) return ['Could not check for a new release: ' + d.error, 'bad'];
     return ['', ''];
   }
