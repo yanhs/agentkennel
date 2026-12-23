@@ -52,7 +52,7 @@ ENV_FILE="$GUESTS_DIR/.env"
 
 usage() {
   cat <<EOF
-Usage: guests/install.sh [--check] [--yes]
+Usage: guests/install.sh [--check] [--yes] [--second-docker]
 
 Sets up the AgentKennel guests module on this server: the sandbox network and firewall,
 the guest image, and the three host services (Claude turnstile, Telegram turnstile,
@@ -60,6 +60,8 @@ site gate). Running it again upgrades / repairs; nothing is duplicated.
 
   --check   only the checks, change nothing
   --yes     never ask anything (sudo must then work without a password)
+  --second-docker  also a second Docker for guests only: root in a sandbox is an ordinary
+            user number on the server (docs/guests-off-root.md)
   --help    this text
 
 Settings: guests/.env (copied from guests/.env.example on the first run).
@@ -72,6 +74,7 @@ parse_args() {
     case "$1" in
       --check) CHECK=1 ;;
       --yes|-y) YES=1 ;;
+      --second-docker) SECOND_DOCKER=1 ;;
       -h|--help) usage; exit 0 ;;
       *) printf 'error: unknown option %s (see --help)\n' "$1" >&2; exit 2 ;;
     esac
@@ -221,6 +224,9 @@ setup_network() {
   $SUDO systemctl enable -q --now sbx-firewall.timer
   $SUDO systemctl start sbx-firewall.service
   say "network sbx (172.31.250.0/24) and its firewall: applied, re-applied every 2 minutes"
+  [ "${SECOND_DOCKER:-0}" = 1 ] || return 0
+  $SUDO bash "$GUESTS_DIR/net/second-docker.sh"
+  say "new guests go to the second Docker; those there are: guestctl.py docker-move NAME"
 }
 
 build_image() {

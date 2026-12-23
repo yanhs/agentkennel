@@ -2,6 +2,15 @@
 
 All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 
+## Unreleased
+
+- **What a guest installed survives `guestctl recreate`.** The new sandbox starts from a snapshot of the old one, so
+  programs from `apt`, `npm -g` and `pip` stay; with `--image` the new AgentKennel is put into the guest's own system.
+  No room for the snapshot: nothing is changed. `--fresh` gives the clean image, as before.
+- **A second Docker for guests only** (opt-in: `guests/install.sh --second-docker`). Root in a sandbox is then an
+  ordinary user number on the server. New guests go there; `guestctl docker-move <name>` moves one that exists, with
+  everything installed in it, and `--back` brings it back. See [docs/guests-off-root.md](docs/guests-off-root.md).
+
 ## v2.11.0 — Other accounts on the machine can no longer reach your terminals: run install.sh once more
 
 - **Run `install.sh` once more after this update. Until you do, other accounts on this machine can reach your

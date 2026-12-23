@@ -41,7 +41,7 @@ def recreate(monkeypatch):
         monkeypatch.setattr(gc.time, "sleep", lambda s: None)
         monkeypatch.setattr(gc.subprocess, "run", lambda *a, **k: None)
         assert gc.cmd_recreate(type("A", (), {"name": "anna", "image": None, "force": False,
-                                             "powers": powers})()) == 0
+                                             "powers": powers, "fresh": True})()) == 0
         go.saved = entry
         return list(next(a for a in calls if a[:1] == ("run",)))
     return go

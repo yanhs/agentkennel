@@ -47,13 +47,17 @@ sys.path.insert(0, str(HERE / "turnstile"))
 import guestenv  # noqa: E402
 import disk as guest_disk  # noqa: E402  (a guest's own fixed-size disk)
 import envcompat  # noqa: E402  (on the path via guestenv: AGENTKENNEL_*, then AGENTDECK_*)
+import keep  # noqa: E402  (the snapshot before a recreate)
 import kept  # noqa: E402  (whose files a removed name still has)
+import move  # noqa: E402
 import powers  # noqa: E402
+import shift  # noqa: E402
 import texts  # noqa: E402
 from texts import t as _t  # noqa: E402
 import turnstile as ts  # noqa: E402
 import claudekeys  # noqa: E402
 import defaults as guest_defaults  # noqa: E402
+import where  # noqa: E402  (which Docker a guest lives in)
 
 GW = "172.31.250.1"
 IMAGE_NAME = "agentkennel-guest"  # tag = the AgentKennel version (install.sh builds it)
@@ -236,9 +240,9 @@ def refresh_web(name: str, port: int) -> None:
 def sandbox_auth_secret(name: str) -> bytes:
     """The key the guest's dashboard signs its logins with, read inside the sandbox."""
     # the sandbox's own setting: AGENTKENNEL_* from 2.1, AGENTDECK_* before; else the default
-    r = subprocess.run(["docker", "exec", f"sbx-{name}", "sh", "-c",
+    r = subprocess.run(_dk("docker", "exec", f"sbx-{name}", "sh", "-c",
                         'cat "${AGENTKENNEL_AUTH_SECRET:-${AGENTDECK_AUTH_SECRET:-'
-                        + SANDBOX_AUTH_SECRET + '}}"'],
+                        + SANDBOX_AUTH_SECRET + '}}"'),
                        capture_output=True, timeout=20)
     key = (r.stdout or b"").strip()
     if r.returncode != 0 or not key or len(key) > 1024:
@@ -368,10 +372,10 @@ def take_down_web(name: str, ops=None, delay: float = 90) -> None:
     ops.cert_delete(host)
 
 
-def next_ip(used: set) -> str:
-    """Lowest free fixed address in the sandbox network (.11 and up)."""
+def next_ip(used: set, place: str = "main") -> str:
+    """Lowest free fixed address in that Docker's sandbox network (.11 and up)."""
     for last in range(11, 250):
-        ip = f"172.31.250.{last}"
+        ip = f"{where.NET[place]}.{last}"
         if ip not in used:
             return ip
     raise SystemExit("no free sandbox addresses")
@@ -530,8 +534,13 @@ def _save_registry(reg: dict) -> None:
     tmp.replace(REGISTRY)
 
 
+def _dk(*argv: str) -> list:
+    """The command for the Docker its guest lives in."""
+    return where.argv(list(argv), _registry())
+
+
 def _docker(*argv: str, check: bool = True) -> subprocess.CompletedProcess:
-    return subprocess.run(["docker", *argv], capture_output=True, text=True, check=check)
+    return subprocess.run(_dk("docker", *argv), capture_output=True, text=True, check=check)
 
 
 def _exec_py(name: str, code: str) -> str:
@@ -581,8 +590,8 @@ def house_rules() -> list:
 def seed_argv(name: str, secret: str, tg: int, public_key: str) -> list:
     """docker exec that writes the sandbox's Telegram bridge config and the agent's rules."""
     rules = seed_rules(f"{public_base_url()}/{public_key}", domain())
-    return ["docker", "exec", f"sbx-{name}", "python3", "-c", SEED, secret, str(tg),
-            json.dumps(rules, ensure_ascii=False)]
+    return _dk("docker", "exec", f"sbx-{name}", "python3", "-c", SEED, secret, str(tg),
+               json.dumps(rules, ensure_ascii=False))
 
 
 def _wait_running(name: str, seconds: int = 60) -> None:
@@ -597,6 +606,8 @@ def _wait_running(name: str, seconds: int = 60) -> None:
 def cmd_add(a) -> int:
     domain()  # before anything is created
     a.image = a.image or default_image()
+    disk_gb = int(getattr(a, "disk_gb", 0) or 0)
+    place = where.choose(getattr(a, "docker", None), disk_gb)
     book = ts.GuestBook(DATA / "guests.json")
     reg = _registry()
     if a.name in reg or book.get(a.name):
@@ -625,12 +636,17 @@ def cmd_add(a) -> int:
     password = secrets.token_urlsafe(12)
     public_key = new_public_key(a.name)
     _public_folder(public_key)
-    ip = next_ip({v.get("ip") for v in reg.values()})
-    disk_gb = int(getattr(a, "disk_gb", 0) or 0)
+    ip = next_ip({v.get("ip") for v in reg.values()}, place)
     short = (getattr(a, "powers", None) or "short") == "short"
+    where.put(a.name, place)
     try:
+        where.have_image(a.image, place)
         if disk_gb:   # a disk of its own (30.10.2026): the folders can't outgrow it
-            guest_disk.create(a.name, Path(PUBLIC_ROOT) / public_key, gb=disk_gb)
+            mnt = guest_disk.create(a.name, Path(PUBLIC_ROOT) / public_key, gb=disk_gb)
+            if place == "guests":
+                shift.disk_to(mnt, where.SHIFT)
+            elif had_disk:                       # kept files may come from the second Docker
+                shift.disk_to(mnt, -where.SHIFT)
         _docker(*container_args(a.name, port, secret, password, a.image, public_key,
                                 ip=ip, disk=bool(disk_gb), short_caps=short)[1:])
         _wait_running(a.name)
@@ -643,6 +659,7 @@ def cmd_add(a) -> int:
     except (subprocess.CalledProcessError, SystemExit, RuntimeError, OSError) as exc:  # the disk too
         book.remove(a.name)
         _docker("rm", "-f", f"sbx-{a.name}", check=False)
+        where.put(a.name, None)
         if disk_gb:
             _release_disk(a.name, public_key)
             if not had_disk:                     # made a moment ago, nobody's files are on it
@@ -658,7 +675,10 @@ def cmd_add(a) -> int:
                    "created": time.strftime("%Y-%m-%d %H:%M:%S")}
     if disk_gb:
         reg[a.name]["disk_gb"] = disk_gb
+    if place == "guests":
+        reg[a.name]["docker"] = place
     _save_registry(reg)
+    where.put(a.name, None)
     kept.forget(DATA, a.name)
     pw_file = DATA / f"{a.name}.dashboard-password"
     pw_file.write_text(password + "\n")
@@ -704,7 +724,8 @@ def live_terminals(name: str) -> list:
 
 
 def cmd_recreate(a) -> int:
-    """New container with the current settings; volumes, pass and password kept.
+    """New container with the current settings; volumes, pass and password kept, and since
+    2.12 what the guest installed too: it starts from a snapshot (keep.py; --fresh: clean).
     Refuses while the guest has terminals open (they would be cut off) unless --force."""
     reg = _registry()
     info = reg.get(a.name)
@@ -721,11 +742,16 @@ def cmd_recreate(a) -> int:
     public_key = info.get("public_key") or new_public_key(a.name)
     _public_folder(public_key)
     image = a.image or info.get("image") or default_image()
-    ip = info.get("ip") or next_ip({v.get("ip") for n, v in reg.items() if n != a.name})
+    place = where.of(a.name, reg)
+    ip = info.get("ip") or next_ip({v.get("ip") for n, v in reg.items() if n != a.name}, place)
     use_disk = disk_ready(a.name, info)          # before anything is removed
     short = powers.wanted(info, getattr(a, "powers", None))
+    fresh, before = bool(getattr(a, "fresh", False)), info.get("own_image")
+    if fresh:
+        where.have_image(image, place)
+    system = image if fresh else keep.before_recreate(a.name, info, image, place, _docker, container_state(a.name))
     _docker("rm", "-f", f"sbx-{a.name}")
-    _docker(*container_args(a.name, info["port"], secret, password, image, public_key,
+    _docker(*container_args(a.name, info["port"], secret, password, system, public_key,
                             ip=ip, disk=use_disk, short_caps=short)[1:])
     _wait_running(a.name)
     time.sleep(3)
@@ -734,7 +760,13 @@ def cmd_recreate(a) -> int:
     _docker("restart", f"sbx-{a.name}")
     _wait_running(a.name)
     info.update(public_key=public_key, image=image, ip=ip, short_caps=short)
+    for key in ("own_image", "base_bytes"):
+        info.pop(key, None)
+    if system != image:
+        info.update(own_image=system, base_bytes=keep.base_bytes(image, place))
     _save_registry(reg)               # first: the new container is what runs now
+    if before and before != system:
+        _docker("rmi", before, check=False)
     refresh_web(a.name, info["port"])
     try:                              # a new container: the old one's lock went with it
         sync_rules_lock(a.name, only_when_on=True, when="recreate")
@@ -778,6 +810,7 @@ def guests_report() -> list:
             "rules_active": bool(g and ts.rules_active(g)),
             # the panel counts the agents in it (status_server -> server_status)
             "container": f"sbx-{name}",
+            "docker": where.of(name, reg),
             # whose Claude (claude_view: never a secret); an old guest reads as owner_sub
             "claude": ts.claude_view(g or ts.Guest(name, 0, 0, None, False), ledger, keys),
         })
@@ -822,7 +855,7 @@ def rules_lock(name: str, on: bool, run=subprocess.run) -> dict:
     closes the ways around the agent — `!` commands, the command line, tmux keys, an editor,
     plugins. {"error": "" or what failed, "stale_claudes": claudes that need a restart}."""
     import rules_gate
-    argv = ["docker", "exec", "-i", "-u", "0", f"sbx-{name}", "python3", "-c",
+    argv = [*_dk("docker", "exec", "-i", "-u", "0", f"sbx-{name}"), "python3", "-c",
             rules_gate.LOADER, "install", "on" if on else "off"]
     try:
         r = run(argv, input=(HERE / "rules_gate.py").read_text(), capture_output=True,
@@ -1089,6 +1122,11 @@ def cmd_simple(a) -> int:
         _docker("rm", "-f", f"sbx-{a.name}", check=False)
         book.remove(a.name)
         reg = _registry()
+        if (reg.get(a.name) or {}).get("own_image"):
+            _docker("rmi", reg[a.name]["own_image"], check=False)
+        if (reg.get(a.name) or {}).get("moved_from"):      # the old sandbox in the first Docker
+            move.cmd_move(argparse.Namespace(name=a.name, finish=True, back=False, force=False), sys.modules[__name__])
+            reg = _registry()
         info = reg.pop(a.name, None) or {}
         if info:
             kept.remember(DATA, a.name, info)
@@ -1153,7 +1191,7 @@ def fix_rules_in_sandbox(name: str, old: str, new: str) -> None:
     if r.returncode != 0 or out == r.stdout:
         print(f"{name}: rules unchanged")
         return
-    subprocess.run(["docker", "exec", "-i", f"sbx-{name}", "sh", "-c", f"cat > {md}"],
+    subprocess.run(_dk("docker", "exec", "-i", f"sbx-{name}", "sh", "-c", f"cat > {md}"),
                    input=out, text=True, capture_output=True, check=True)
     print(f"{name}: rules -> {new}")
 
@@ -1458,6 +1496,8 @@ def main(argv=None) -> int:
     add.add_argument("--powers", choices=powers.CHOICES, default="short", help=powers.HELP)
     add.add_argument("--disk-gb", type=int, default=guest_disk.DEFAULT_GB,
                      help="the guest's own disk in GB (0: Docker volumes, no cap)")
+    add.add_argument("--docker", choices=("main", "guests"),
+                     help="where it lives: the second Docker (guests) when there is one, else the server's (main)")
     add.add_argument("--reuse-files", action="store_true",
                      help="give the new guest what a removed guest of this name left")
     sub.add_parser("list").add_argument("--json", action="store_true")
@@ -1485,6 +1525,13 @@ def main(argv=None) -> int:
     rec.add_argument("--image")
     rec.add_argument("--powers", choices=powers.CHOICES, help=powers.HELP + "; default: as it is now")
     rec.add_argument("--force", action="store_true")
+    rec.add_argument("--fresh", action="store_true", help="the clean image: what the guest installed is gone")
+    dm = sub.add_parser("docker-move", help="the whole sandbox into the second Docker (move.py)")
+    dm.add_argument("name")
+    dm.add_argument("--force", action="store_true", help="even with terminals open")
+    dm.add_argument("--copy-disk", action="store_true", help="keep a copy of its disk as it was")
+    dm.add_argument("--back", action="store_true")
+    dm.add_argument("--finish", action="store_true")
     mv = sub.add_parser("disk-move")
     mv.add_argument("name")
     mv.add_argument("--gb", type=int, default=guest_disk.DEFAULT_GB)
@@ -1499,6 +1546,7 @@ def main(argv=None) -> int:
     return {"add": cmd_add, "list": cmd_list, "check": cmd_check, "limit": cmd_limit,
             "recreate": cmd_recreate, "web": cmd_web, "rules": cmd_rules, "folders": cmd_folders, "session": cmd_session, "doctor": cmd_doctor,
             "files-web": cmd_files_web, "image-tag": cmd_image_tag, "disk-move": cmd_disk_move,
+            "docker-move": lambda x: move.cmd_move(x, sys.modules[__name__]),
             "disk-watch": cmd_disk_watch, "move-domain": cmd_move_domain,
             "address": cmd_address, "claude": cmd_claude, "defaults": cmd_defaults,
             "owner-key": cmd_owner_key}.get(a.cmd, cmd_simple)(a)

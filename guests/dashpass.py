@@ -22,6 +22,8 @@ import threading
 from pathlib import Path
 from typing import Callable, Optional, Tuple
 
+import where
+
 SANDBOX_PASSFILE = "/app/.sessions/.dashpass"
 ITERATIONS = 200_000                    # status_server._pw_store / _pw_verify
 _NAME = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -62,8 +64,8 @@ def status(name: str, data: Path, run: Callable = _run) -> Tuple[Optional[str], 
             return None, False
         if not pw:
             return None, False
-        r = run(["docker", "exec", f"sbx-{name}", "sh", "-c",
-                 f"cat {SANDBOX_PASSFILE} 2>/dev/null || true"])
+        r = run(where.argv(["docker", "exec", f"sbx-{name}", "sh", "-c",
+                            f"cat {SANDBOX_PASSFILE} 2>/dev/null || true"]))
         stored = (r.stdout or "").strip() if r.returncode == 0 else ""
         # not running, or never logged into (the first login seeds the hash from the
         # sandbox's own first password, the bot's): the bot's is the one
@@ -80,8 +82,8 @@ def reset(name: str, data: Path, run: Callable = _run) -> Optional[str]:
     with _LOCK:
         new = secrets.token_urlsafe(12)
         tmp = SANDBOX_PASSFILE + ".new"
-        w = run(["docker", "exec", "-i", f"sbx-{name}", "sh", "-c",
-                 f"umask 077; cat > {tmp} && mv {tmp} {SANDBOX_PASSFILE}"],
+        w = run(where.argv(["docker", "exec", "-i", f"sbx-{name}", "sh", "-c",
+                            f"umask 077; cat > {tmp} && mv {tmp} {SANDBOX_PASSFILE}"]),
                 input=hash_line(new))
         if w.returncode != 0:
             return None

@@ -213,7 +213,9 @@ python3 guests/guestctl.py owner-key [--remove]    your API key on stdin; checke
 python3 guests/guestctl.py list [--json]           guests, state, use and limits (--json: whose Claude, dollars)
 python3 guests/guestctl.py limit <name> <tokens>   the weekly token limit (subscription mode; 5 hours: a seventh)
 python3 guests/guestctl.py stop|start <name>       pause / resume (the pass stops working too)
-python3 guests/guestctl.py recreate <name>         new container on the current image, same data
+python3 guests/guestctl.py recreate <name>         new container, same data and installed programs (a snapshot first)
+python3 guests/guestctl.py recreate <name> --fresh   the clean image: what the guest installed is gone
+python3 guests/guestctl.py docker-move <name>      the whole sandbox into the second Docker (--back, --finish)
 python3 guests/guestctl.py recreate <name> --powers docker|short   root's powers inside: all of Docker's, or the short list (new guests)
 python3 guests/guestctl.py disk-move <name> [--gb N]   onto a disk of its own (no open terminals; old volumes kept)
 python3 guests/guestctl.py move-domain --from <old>   every address on <old> moves to GUESTS_DOMAIN; old ones redirect

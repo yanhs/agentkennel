@@ -1,7 +1,7 @@
 # Guests off root: design note
 
 Status 23.12.2026: step 1 is built, for new sandboxes only (`guests/powers.py`,
-`guests/tests/test_sandbox_powers.py`). Step 2 was tried on a test machine and holds; it is not built.
+`guests/tests/test_sandbox_powers.py`). Step 2 is built and opt-in.
 Step 3 is a proposal.
 
 ## In short
@@ -81,6 +81,22 @@ I would try the second on a test machine first. Work: one place in the code that
 the guests live in; the files on each guest's disk change owner (a shift of the numbers, after a
 copy); the shared-files folder must stay readable for the web server.
 
+### Step 2, built
+
+    guests/install.sh --second-docker            a second Docker beside yours; yours is not restarted
+    guestctl add <name>                          a new guest goes there (it needs a disk of its own; --docker main: not)
+    guestctl docker-move <name> [--copy-disk]    a guest that exists: down for the copy, its terminals close
+    guestctl docker-move <name> --back           the old sandbox again, the disk's files as they are now
+    guestctl docker-move <name> --finish         lets the old sandbox go; no way back after it
+    sudo guests/net/second-docker.sh --remove    stops the second Docker (move the guests back first)
+
+- `guests/where.py` is the one place that knows which Docker a guest lives in; the registry says `"docker": "guests"`.
+- If anything fails during a move, the guest is put back where it was. The old container stays, stopped, until `--finish`.
+- The firewall of the second network (`net/docker-guests-fw.sh`) is in place before the second Docker starts, and is
+  applied again every two minutes.
+- A web config you wrote by hand with the guest's address (172.31.250.x) has to be changed by hand to 172.31.251.x.
+  Sites published through the site gate are rewritten by the move.
+
 ### Step 2, tried (23.12.2026)
 
 On a virtual machine (Ubuntu 22.04, kernel 5.15, Docker 29.10): a guest made with `guestctl add` and Docker's own
@@ -96,8 +112,7 @@ moved **whole**: `docker commit`, `docker save | docker load` into the second Do
 - `/etc/hosts`, `/etc/hostname`, `/etc/resolv.conf` and the container's log: Docker makes them anew.
 - Files owned by a user number the range doesn't hold. With 1,000,000 numbers per service 70000 works and 2000000 is
   refused; Docker's usual 65,536 would refuse 70000 as well.
-- Nothing new is gained for later: what is installed after the move is lost at the next `recreate`, as today, unless
-  a snapshot is taken first. The AgentKennel inside stays at the snapshot's version.
+- The AgentKennel inside stays at the snapshot's version until the next `recreate --image`.
 
 **What holds**
 

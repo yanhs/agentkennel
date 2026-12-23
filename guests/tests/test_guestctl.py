@@ -300,13 +300,13 @@ def test_list_json_shape(data, monkeypatch, capsys):
          "five_hour": {"used": 1000, "limit": 20_000_000, "resets_at": window_end},
          "seven_day": {"used": 1000, "limit": 140_000_000, "resets_at": next_monday()},
          "url": "https://sb-anna.example.test", "created": "2026-10-27 08:54:00",
-         "web": True, "rules": {}, "rules_active": False, "container": "sbx-anna",
+         "web": True, "rules": {}, "rules_active": False, "container": "sbx-anna", "docker": "main",
          "claude": OLD_CLAUDE},
         {"name": "boris", "telegram_id": 222, "port": 18102, "state": "missing", "enabled": False,
          "five_hour": {"used": 0, "limit": 5_000, "resets_at": 0},
          "seven_day": {"used": 0, "limit": 35_000, "resets_at": next_monday()},
          "url": None, "created": "2026-10-27 09:00:00",
-         "web": True, "rules": {}, "rules_active": False, "container": "sbx-boris",
+         "web": True, "rules": {}, "rules_active": False, "container": "sbx-boris", "docker": "main",
          "claude": OLD_CLAUDE}],
         "owner_key": {"set": False, "last4": None}, "owner_key_week_usd": 0}
 
@@ -583,7 +583,7 @@ def test_recreate_reads_the_password_under_either_name(monkeypatch, env_name):
         calls.append(argv)
         return R()
     monkeypatch.setattr(gc, "_docker", docker)
-    args = type("A", (), {"name": "anna", "image": None, "force": False})()
+    args = type("A", (), {"name": "anna", "image": None, "force": False, "fresh": True})()
     assert gc.cmd_recreate(args) == 0
     run = next(a for a in calls if a[:1] == ("run",))
     env = dict(e.split("=", 1) for e in pairs(list(run), "-e"))
@@ -1454,7 +1454,7 @@ def test_recreate_saves_the_new_container_before_a_failed_lock(monkeypatch, tmp_
     recreate_env(monkeypatch, tmp_path, saved, refreshed)
     lock_calls(monkeypatch, error="exec failed")
     with pytest.raises(SystemExit) as e:
-        gc.cmd_recreate(ns(name="anna", image="agentkennel-guest:new", force=False))
+        gc.cmd_recreate(ns(name="anna", image="agentkennel-guest:new", force=False, fresh=True))
     assert saved and saved[-1]["anna"]["image"] == "agentkennel-guest:new"
     assert refreshed == ["anna"]
     assert "recreated" in str(e.value) and "exec failed" in str(e.value)
@@ -1465,7 +1465,7 @@ def test_recreate_locks_a_sandbox_with_rules(monkeypatch, tmp_path, told):
     saved, refreshed = [], []
     recreate_env(monkeypatch, tmp_path, saved, refreshed)
     calls = lock_calls(monkeypatch)
-    assert gc.cmd_recreate(ns(name="anna", image=None, force=False)) == 0
+    assert gc.cmd_recreate(ns(name="anna", image=None, force=False, fresh=True)) == 0
     assert calls == [("anna", True)] and told == []
 
 

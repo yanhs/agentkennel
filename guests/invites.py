@@ -28,6 +28,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import guestenv  # noqa: E402
 import kept  # noqa: E402
+import where  # noqa: E402
 from texts import t as _t  # noqa: E402
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}$")    # a sandbox name (turnstile's rule)
@@ -168,7 +169,7 @@ class GuestctlProvisioner:
 
 def _docker(*args, check=False):
     try:
-        return subprocess.run(["docker", *args], capture_output=True, text=True, timeout=30)
+        return subprocess.run(where.argv(["docker", *args]), capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.SubprocessError):
         return None
 

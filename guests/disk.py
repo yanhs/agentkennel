@@ -24,6 +24,8 @@ import sys
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
+import where
+
 HERE = Path(__file__).resolve().parent
 DISKS = HERE / "disks"
 # the guest's folders: on its disk, bound into the sandbox (the shared-files folder last)
@@ -145,9 +147,10 @@ class RealOps:
         return total - st.f_bfree * st.f_frsize, total
 
     def programs_size(self, name: str) -> int:
-        r = subprocess.run(["docker", "ps", "-s", "--filter", f"name=^/sbx-{name}$",
-                            "--format", "{{.Size}}"], capture_output=True, text=True, timeout=300)
-        return parse_size(r.stdout.strip()) if r.returncode == 0 else 0
+        reg = where.registry()
+        r = subprocess.run(where.argv(["docker", "ps", "-s", "--filter", f"name=^/sbx-{name}$",
+                                       "--format", "{{.Size}}"], reg), capture_output=True, text=True, timeout=300)
+        return programs(r.stdout, int((reg.get(name) or {}).get("base_bytes") or 0)) if r.returncode == 0 else 0
 
 
 def create(name: str, public_dir: Path, gb: int = DEFAULT_GB, ops=None,
@@ -196,6 +199,20 @@ def parse_size(text: str) -> int:
     if not m or m.group(2) not in _UNITS:
         return 0
     return int(float(m.group(1)) * _UNITS[m.group(2)])
+
+
+def sizes(text: str) -> Tuple[int, int]:
+    """(the container's own part, all of its system) of the same words."""
+    m = re.search(r"virtual ([0-9.]+[kKMGT]?B)", text or "")
+    own = parse_size((text or "").strip())
+    return own, parse_size(m.group(1)) if m else own
+
+
+def programs(text: str, base: int) -> int:
+    """What the guest installed. A sandbox made from a snapshot (keep.py) has it in its image:
+    then it is the whole system less the clean image."""
+    own, whole = sizes(text)
+    return max(whole - base, 0) if base else own
 
 
 def _level(value: float, warn: float, high: float) -> int:

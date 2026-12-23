@@ -1,0 +1,327 @@
+"""Step 2 of docs/guests-off-root.md: a second Docker for guests only, where the sandbox's root is
+an ordinary number on the server. Which Docker each call goes to, the snapshot before every
+recreate, the move there and back."""
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace as NS
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT.parent)]
+import disk  # noqa: E402
+import guestctl as gc  # noqa: E402
+import keep  # noqa: E402
+import move  # noqa: E402
+import shift  # noqa: E402
+import where  # noqa: E402
+
+H = ["-H", "unix://" + where.SOCK]
+
+
+class Docker:
+    """Both Dockers in one: writes down what is asked (">" = the second one), fails on demand."""
+
+    def __init__(self):
+        self.calls, self.fail = [], []
+
+    def __call__(self, words, **kw):
+        words = [str(w) for w in words]
+        assert words[0] == "docker", words
+        second = words[1:3] == H
+        line = (">" if second else "") + " ".join(words[3 if second else 1:])
+        self.calls.append(line)
+        bad = any(line.startswith(f) for f in self.fail)
+        out = ""
+        if "json .Config.Env" in line:
+            out = json.dumps(["ANTHROPIC_AUTH_TOKEN=s3cret", "AGENTKENNEL_PASSWORD=pa55", "PATH=/bin"])
+        elif "json .Config.Entrypoint" in line:
+            out = json.dumps(["bash", "/app/docker/entrypoint.sh"])
+        elif ".RootFS.Layers" in line:
+            out = "20 800000000"
+        elif ".State." in line:
+            out = "true" if "Running" in line else "running"
+        if bad and kw.get("check"):
+            raise gc.subprocess.CalledProcessError(1, words, stderr="no space left on device")
+        return NS(returncode=1 if bad else 0, stdout=out, stderr="no" if bad else "")
+
+    def at(self, start):
+        return next(i for i, c in enumerate(self.calls) if c.startswith(start))
+
+    def has(self, start):
+        return [c for c in self.calls if c.startswith(start)]
+
+
+@pytest.fixture
+def server(monkeypatch, tmp_path):
+    d = Docker()
+    reg = {"anna": {"port": 18101, "telegram_id": 2, "public_key": "anna-k3y", "image": "ak-guest:1",
+                    "ip": "172.31.250.11", "disk_gb": 20}}
+    s = NS(docker=d, reg=reg, shifted=[], sites=[], copied=[], up=True)
+    monkeypatch.setattr(gc, "REGISTRY", tmp_path / "sandboxes.json")
+    monkeypatch.setattr(gc, "DATA", tmp_path)
+    monkeypatch.setattr(gc, "PUBLIC_ROOT", str(tmp_path / "public"))
+    gc._save_registry(reg)
+    monkeypatch.setattr(gc.subprocess, "run", lambda words, **kw: d(words, **kw))
+    for name, fake in (("live_terminals", lambda n: []), ("host_public_ips", lambda: ""),
+                       ("public_base_url", lambda: "https://sbx.example.test/f"),
+                       ("refresh_web", lambda *a: None), ("_release_disk", lambda *a: True),
+                       ("disk_ready", lambda n, i: bool(i.get("disk_gb"))),
+                       ("sync_rules_lock", lambda *a, **k: "")):
+        monkeypatch.setattr(gc, name, fake)
+    monkeypatch.setattr(gc.time, "sleep", lambda x: None)
+    monkeypatch.setattr(where, "ready", lambda: s.up)
+    monkeypatch.setattr(where, "copy_image", lambda tag, src, dst: s.copied.append((tag, src, dst)))
+    monkeypatch.setattr(shift, "disk_to", lambda mnt, by: s.shifted.append(by))
+    monkeypatch.setattr(shift, "strangers", lambda name, mnt, run: [])
+    monkeypatch.setattr(move, "answers", lambda port: True)
+    monkeypatch.setattr(move, "space", lambda name, run: (1, 10))
+    monkeypatch.setattr(move, "resite", lambda gc_, name, ip: s.sites.append(ip))
+    monkeypatch.setattr(disk, "create", lambda name, pub, **k: tmp_path / name)
+    monkeypatch.setattr(disk, "image", lambda name: tmp_path / f"{name}.img")
+    where.forget()
+    yield s
+    where.forget()
+
+
+def entry(name="anna"):
+    return json.loads(gc.REGISTRY.read_text())[name]
+
+
+# --- which Docker ---------------------------------------------------------------------------
+@pytest.mark.parametrize("words", [
+    ["docker", "exec", "-i", "sbx-anna", "sh"], ["docker", "rm", "-f", "sbx-anna"],
+    ["docker", "ps", "-s", "--filter", "name=^/sbx-anna$"],
+    ["docker", "volume", "inspect", "sbx-anna-work"]])
+def test_a_guest_is_asked_for_in_the_docker_it_lives_in(words):
+    assert where.argv(words, {"anna": {"docker": "guests"}}) == ["docker", *H, *words[1:]]
+    assert where.argv(words, {"anna": {}}) == words                 # as ever for everybody else
+    assert where.argv(words, {}) == words
+
+
+def test_names_that_begin_alike_are_not_mixed_up():
+    reg = {"anna": {"docker": "guests"}, "anna-2": {}, "ann": {}}
+    assert where.argv(["docker", "stop", "sbx-anna-2"], reg)[1] == "stop"
+    assert where.argv(["docker", "stop", "sbx-ann"], reg)[1] == "stop"
+    # whose sandbox it is comes first; what is said inside it doesn't count
+    assert where.argv(["docker", "exec", "sbx-ann", "echo", "sbx-anna"], reg)[1] == "exec"
+
+
+# --- a new guest ----------------------------------------------------------------------------
+def add(name="bob", **kw):
+    return gc.cmd_add(NS(**{"name": name, "tg": 5, "limit": 10, "image": "ak-guest:2", "powers": "short",
+                            "disk_gb": 20, "reuse_files": False, "docker": None, **kw}))
+
+
+def test_a_new_guest_goes_to_the_second_docker_when_there_is_one(server):
+    assert add() == 0
+    run = server.docker.has(">run ")[0]
+    assert "--ip 172.31.251.11" in run and not server.docker.has("run ")
+    assert entry("bob")["docker"] == "guests" and entry("bob")["ip"] == "172.31.251.11"
+    assert server.shifted == [where.SHIFT]                          # its root can write its folders
+
+
+def test_without_the_second_docker_nothing_changes(server):
+    server.up = False
+    assert add() == 0
+    assert "--ip 172.31.250.12" in server.docker.has("run ")[0]
+    assert "docker" not in entry("bob") and not server.shifted
+    with pytest.raises(SystemExit, match="second Docker"):
+        add("carl", docker="guests")
+
+
+def test_a_guest_without_a_disk_of_its_own_stays_in_the_first(server):
+    """Its shared files lie in a server folder the shifted root may not write."""
+    assert add(disk_gb=0) == 0
+    assert "docker" not in entry("bob")
+    with pytest.raises(SystemExit, match="disk"):
+        add("carl", disk_gb=0, docker="guests")
+
+
+def test_an_add_that_fails_there_leaves_nothing_there(server):
+    server.docker.fail = [">run"]
+    with pytest.raises(SystemExit):
+        add()
+    assert server.docker.has(">rm -f sbx-bob") and "bob" not in json.loads(gc.REGISTRY.read_text())
+
+
+# --- the snapshot before a recreate ----------------------------------------------------------
+def recreate(**kw):
+    return gc.cmd_recreate(NS(**{"name": "anna", "image": None, "force": False, "powers": None,
+                                 "fresh": False, **kw}))
+
+
+def test_what_a_guest_installed_survives_a_recreate(server):
+    d = server.docker
+    assert recreate() == 0
+    assert d.at("stop") < d.at("commit") < d.at("rm -f sbx-anna") < d.at("run ")
+    own = entry()["own_image"]
+    assert own.startswith("agentkennel-guest-own:anna-") and d.has("run ")[0].endswith(own)
+    assert entry()["image"] == "ak-guest:1"                         # whose AgentKennel is inside
+
+
+def test_the_snapshot_does_not_hold_the_guests_pass(server):
+    recreate()
+    c = server.docker.has("commit")[0]
+    for key in ("ANTHROPIC_AUTH_TOKEN", "AGENTKENNEL_PASSWORD", "AGENTDECK_PASSWORD"):
+        assert f"ENV {key}=" in c
+    assert "s3cret" not in c and "pa55" not in c
+
+
+def test_no_snapshot_no_recreate(server):
+    """The disk is full: the old sandbox runs again, nothing of it is removed."""
+    server.docker.fail = ["commit"]
+    with pytest.raises(SystemExit, match="nothing was changed"):
+        recreate()
+    assert not server.docker.has("rm -f sbx-anna") and server.docker.has("start sbx-anna")
+    assert "own_image" not in entry()
+
+
+def test_a_new_agentkennel_goes_into_the_guests_own_system(server):
+    d = server.docker
+    assert recreate(image="ak-guest:2") == 0
+    assert d.at("commit") < d.at("build") < d.at("rm -f sbx-anna")
+    assert entry()["image"] == "ak-guest:2" and d.has("run ")[0].endswith(entry()["own_image"])
+
+
+def test_a_clean_system_only_when_asked(server):
+    recreate()
+    assert recreate(fresh=True) == 0
+    assert len(server.docker.has("commit")) == 1 and server.docker.has("run ")[-1].endswith("ak-guest:1")
+    assert "own_image" not in entry()
+
+
+def test_the_snapshot_before_the_last_one_is_let_go(server):
+    recreate()
+    first = entry()["own_image"]
+    server.docker.calls.clear()
+    recreate()
+    assert entry()["own_image"] != first and server.docker.has(f"rmi {first}")
+    assert server.docker.at("run ") < server.docker.at(f"rmi {first}")
+
+
+def test_the_watchman_still_counts_what_is_installed():
+    """After a recreate the programs lie in the image, and the container itself is empty."""
+    assert disk.programs("12kB (virtual 4.5GB)", 800_000_000) == 3_700_000_000
+    assert disk.programs("640MB (virtual 1.44GB)", 0) == 640_000_000
+
+
+# --- the move --------------------------------------------------------------------------------
+def go(**kw):
+    return move.cmd_move(NS(**{"name": "anna", "back": False, "finish": False, "force": False, **kw}), gc)
+
+
+def test_a_move_takes_the_whole_sandbox(server):
+    d = server.docker
+    assert go() == 0
+    e = entry()
+    assert d.at("stop") < d.at("commit") < d.at(">run ")
+    assert (e["own_image"], "main", "guests") in server.copied
+    assert server.shifted == [where.SHIFT] and server.sites == ["172.31.251.11"]
+    assert e["docker"] == "guests" and e["ip"] == "172.31.251.11" and e["port"] == 18101
+    # it must not wake up beside the new one after a reboot: same port, same disk
+    assert d.has("update --restart no sbx-anna") and not d.has("rm -f sbx-anna")
+
+
+@pytest.mark.parametrize("broken", ["commit", ">run", "copy", "silent"])
+def test_a_move_that_fails_leaves_the_guest_where_it_was(server, monkeypatch, broken):
+    def full(*a):
+        raise RuntimeError("full")
+    if broken == "copy":
+        monkeypatch.setattr(where, "copy_image", full)
+    elif broken == "silent":
+        monkeypatch.setattr(move, "answers", lambda port: False)
+    else:
+        server.docker.fail = [broken]
+    with pytest.raises(SystemExit, match="where it was"):
+        go()
+    e, d = entry(), server.docker
+    assert "docker" not in e and e["ip"] == "172.31.250.11" and "own_image" not in e
+    assert d.has("start sbx-anna") and d.has("update --restart unless-stopped sbx-anna")
+    assert sum(server.shifted) == 0                                 # what was shifted is shifted back
+    assert not server.sites or server.sites[-1] == "172.31.250.11"
+
+
+@pytest.mark.parametrize("why", ["no disk", "terminals", "strangers", "space", "no docker", "there"])
+def test_a_move_refuses_before_it_stops_anybody(server, monkeypatch, why):
+    if why == "no disk":
+        server.reg["anna"].pop("disk_gb")
+    elif why == "there":
+        server.reg["anna"]["docker"] = "guests"
+    gc._save_registry(server.reg)
+    if why == "terminals":
+        monkeypatch.setattr(gc, "live_terminals", lambda n: ["one"])
+    elif why == "strangers":
+        monkeypatch.setattr(shift, "strangers", lambda n, m, run: ["/work/x (2000000)"])
+    elif why == "space":
+        monkeypatch.setattr(move, "space", lambda n, run: (10, 1))
+    elif why == "no docker":
+        server.up = False
+    with pytest.raises(SystemExit):
+        go()
+    assert not [c for c in server.docker.calls if c.lstrip(">").startswith(("stop", "commit", "run", "rm"))]
+
+
+def test_a_guest_that_was_off_is_off_after_the_move(server, monkeypatch):
+    monkeypatch.setattr(gc, "container_state", lambda n: "exited")
+    assert go() == 0
+    d = server.docker
+    assert d.at(">run ") < d.at(">stop") and entry()["docker"] == "guests"
+    server.reg["anna"].pop("docker", None)
+    gc._save_registry(server.reg)
+    d.fail, d.calls[:] = [">run"], []
+    with pytest.raises(SystemExit):
+        go()
+    assert not d.has("start")
+
+
+def test_back_again_with_the_files_as_they_are_now(server):
+    go()
+    server.docker.calls.clear()
+    assert go(back=True) == 0
+    e, d = entry(), server.docker
+    assert d.at(">stop") < d.at("start sbx-anna")
+    assert "docker" not in e and e["ip"] == "172.31.250.11"
+    assert server.shifted == [where.SHIFT, -where.SHIFT] and server.sites[-1] == "172.31.250.11"
+
+
+def test_finish_lets_the_old_one_go(server):
+    with pytest.raises(SystemExit):
+        go(finish=True)                                             # it hasn't moved
+    go()
+    server.docker.calls.clear()
+    assert go(finish=True) == 0
+    assert server.docker.has("rm sbx-anna") and "moved_from" not in entry()
+    with pytest.raises(SystemExit):
+        go(back=True)                                               # nothing to go back to
+
+
+def test_a_moved_guest_is_not_recreated_past_its_way_back(server):
+    """The old sandbox is the way back only while the new one hasn't been made anew."""
+    go()
+    server.docker.calls.clear()
+    recreate()
+    assert server.docker.has(">commit") and server.docker.has(">run ")
+    assert not server.docker.has("rm") and entry()["docker"] == "guests"
+
+
+@pytest.mark.parametrize("uid, by, want", [(0, 1000000, 1000000), (1234, 1000000, 1001234),
+                                           (1001234, -1000000, 1234), (1000000, 1000000, 1000000),
+                                           (7, -1000000, 7)])
+def test_an_owner_is_shifted_once_even_when_it_starts_over(uid, by, want):
+    assert shift.owner(uid, by) == want
+
+
+# --- the server page ------------------------------------------------------------------------
+def test_the_server_page_sees_both_dockers(monkeypatch, tmp_path):
+    import server_status as ss
+    sock = tmp_path / "guests.sock"
+    monkeypatch.setattr(ss, "GUESTS_DOCKER", str(sock))
+    out = {False: "a1\tsite\trunning\tUp\tnginx\nb0\tsbx-anna\texited\tExited\tx\n",
+           True: "b1\tsbx-anna\trunning\tUp\tx\n"}
+    monkeypatch.setattr(ss, "_run", lambda words, **k: out["-H" in words])
+    assert [v["name"] for v in ss.default_docker_ps().values()] == ["site", "sbx-anna"]   # no second one
+    sock.write_text("")
+    got = [(v["name"], v["state"]) for v in ss.default_docker_ps().values()]
+    assert sorted(got) == [("sbx-anna", "running"), ("site", "running")]      # the guest as it is now, once

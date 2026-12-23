@@ -276,8 +276,20 @@ def default_tmux_panes():
     return panes
 
 
+GUESTS_DOCKER = "/run/docker-guests.sock"      # the second Docker, for sandboxes only (guests/where.py)
+
+
 def default_docker_ps():
-    out = _run(["docker", "ps", "-a", "--no-trunc", "--format",
+    res = _docker_ps([])
+    if os.path.exists(GUESTS_DOCKER):
+        theirs = _docker_ps(["-H", "unix://" + GUESTS_DOCKER])
+        moved = {v["name"] for v in theirs.values()}       # its old sandbox may still lie in the first
+        res = {**{k: v for k, v in res.items() if v["name"] not in moved}, **theirs}
+    return res
+
+
+def _docker_ps(host):
+    out = _run(["docker", *host, "ps", "-a", "--no-trunc", "--format",
                 "{{.ID}}\t{{.Names}}\t{{.State}}\t{{.Status}}\t{{.Image}}"])
     res = {}
     for line in out.splitlines():
