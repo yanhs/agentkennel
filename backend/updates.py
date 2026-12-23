@@ -120,6 +120,8 @@ def upd_state():
     latest = cache.get("version")
     available = bool(latest) and upd_versions.newer(latest, cur)
     last = upd_files.read(upd_path(upd_files.LAST), None)
+    if isinstance(last, dict) and last.get("todo") and upd_setup.recorded_at() > (last.get("finished") or 0):
+        last = {**last, "todo": [t for t in last["todo"] if not t.startswith("install.sh changed")]}    # done since
     d = {"kind": kind, "current": cur, "running": RUNNING_VERSION,
          "latest": latest, "tag": cache.get("tag"), "available": available,
          "patch": available and upd_versions.is_patch(cur, latest),

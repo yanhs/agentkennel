@@ -258,3 +258,13 @@ def test_an_install_with_the_doors_open_says_which_command_closes_them(U, monkey
     rec["DIR"] = str(tmp_path / ("x" * 90))
     monkeypatch.setattr(U, "_HERE", rec["DIR"])
     assert U.upd_state()["doors"] == ""                      # no socket fits there: neither can it
+
+
+def test_install_sh_run_since_the_update_is_not_asked_for_again(U, monkeypatch):
+    S.write(U._dir / S.LAST, {"state": "done", "from": "2.7.1", "to": "2.7.2", "finished": 1000,
+                              "todo": ["install.sh changed in this release: run it", "something else"]})
+    at = [900]
+    monkeypatch.setattr(U.upd_setup, "recorded_at", lambda *a: at[0])
+    assert len(U.upd_state()["last"]["todo"]) == 2
+    at[0] = 1100
+    assert U.upd_state()["last"]["todo"] == ["something else"]

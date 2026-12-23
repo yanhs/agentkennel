@@ -42,6 +42,14 @@ def install_record(env=None):
     return out
 
 
+def recorded_at(env=None):
+    """When install.sh last finished its record (it writes it on every run); 0 without one."""
+    try:
+        return os.stat(_record_path(os.environ if env is None else env)).st_mtime
+    except OSError:
+        return 0
+
+
 def run_steps(install_dir, home, env=None, run=None):
     env = os.environ if env is None else env
     run = run or subprocess.run

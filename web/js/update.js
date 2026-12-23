@@ -32,6 +32,7 @@
     if (!d || d.kind === 'off') return null;
     if (d.job) return d.job.state === 'lost' ? ['Update to v' + d.job.to + ' stopped', 'bad']
                                              : ['Updating to v' + d.job.to + '…', 'run'];
+    if (d.last && d.last.state === 'done' && d.doors) return ['Updated. Run install.sh once more', 'bad'];
     if (d.last) return d.last.state === 'done' ? ['Updated to v' + d.last.to, 'good']
                                                : ['Update to v' + d.last.to + ' failed', 'bad'];
     if (d.pending) return ['Update to ' + d.pending.tag + ' waits for idle agents', 'run'];

@@ -223,6 +223,8 @@ def test_open_doors_are_named_until_install_sh_runs_again(browser, site):
     for state in ({**quiet, "last": last, "doors": DOORS}, {**quiet, "doors": DOORS}):
         ctx, pg = open_page(browser, site, Api(state))
         try:
+            pg.wait_for_selector("#updLine:visible")
+            assert "un install.sh once more" in pg.inner_text("#updLine")       # without opening the window
             pg.click("#updLine")
             msg = pg.inner_text("#updMsg")
             assert f"Run {DOORS} once more" in msg
