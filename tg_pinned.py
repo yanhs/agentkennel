@@ -109,6 +109,7 @@ class Pinned:
                     if final and self.tb.tg_format.on(self.aid):   # as Claude wrote it
                         for plain, markup in self.tb.tg_format.answer(final):
                             await self.tb._send_view(say, plain, markup)
+                            self.tb._convo("OUT", markup, f"pinned bot {self.label()} html")
                         return
                     for part in self.tb.chunk(final) if final else []:
                         await say(part)
