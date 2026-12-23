@@ -32,7 +32,7 @@ from tests.test_board_asks import A, B, Terms   # noqa: E402
 C = "cccc3333"
 LONG = "https://agents.example.com/" + "verylongunbrokensegment" * 6
 TASKS_STATE = {"title": "T", "tasks": [
-    {"id": "mb-pricing", "title": "SiteMaker: new prices", "agent": "claude · sitemaker",
+    {"id": "mb-pricing", "title": "Bakery: new prices", "agent": "claude · bakery",
      "status": "active", "created": "2026-12-21T08:00:00+00:00",
      "updated": "2026-12-21T09:00:00+00:00", "items": []}]}
 

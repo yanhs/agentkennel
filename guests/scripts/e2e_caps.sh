@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # What a sandbox can still do with fewer root powers (docs/guests-off-root.md, step 1).
-# Throwaway containers only; run it on a test machine, never next to running guests.
+# Throwaway containers only; run it on a test machine, never next to guests in use.
 #
 #   guests/scripts/e2e_caps.sh [image]        default: node:22-slim, the image's own base
 #   E2E_NET=<docker network> uses that network (one with a smaller MTU, where downloads hang)

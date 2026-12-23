@@ -336,9 +336,9 @@ def test_pane_command_never_runs_the_topic_name(tmp_path):
 
 def test_claude_is_named_after_the_terminal(tmp_path):
     m = _mod()
-    e = {"id": "aaaaaaaa", "uuid": U1, "name": "SiteMaker", "cwd": str(tmp_path)}
+    e = {"id": "aaaaaaaa", "uuid": U1, "name": "Bakery site", "cwd": str(tmp_path)}
     argv = m.pane_argv(e, home=str(tmp_path / "h"), claude_bin="/opt/claude")
-    assert argv[argv.index("--name") + 1] == "SiteMaker"
+    assert argv[argv.index("--name") + 1] == "Bakery site"
     assert not any(a.startswith(("--model", "--effort")) for a in argv)
 
 

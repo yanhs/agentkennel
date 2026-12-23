@@ -59,7 +59,7 @@ def test_recreate_keeps_the_short_list(recreate):
 
 
 def test_recreate_leaves_an_older_guest_as_it_is(recreate):
-    """Green today and must stay so: the running guests change only when somebody decides it."""
+    """Green today and must stay so: existing guests change only when somebody decides it."""
     argv = recreate()
     assert "--cap-drop" not in argv and "--cap-add" not in argv
 

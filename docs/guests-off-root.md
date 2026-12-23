@@ -1,8 +1,7 @@
 # Guests off root: design note
 
 Status 23.12.2026: step 1 is built, for new sandboxes only (`guests/powers.py`,
-`guests/tests/test_sandbox_powers.py`). Steps 2 and 3 are proposals. running sandboxes were only
-looked at, from outside.
+`guests/tests/test_sandbox_powers.py`). Steps 2 and 3 are proposals.
 
 ## In short
 
@@ -93,20 +92,16 @@ again). Also: the home moves from `/root` to `/home/agent` (`guestctl.py`, the e
 layout), tmux must start under the user, and files of old guests change owner. Worth it only for
 guests whose Rules must hold against a hostile person.
 
-## The two running sandboxes
+## Sandboxes that already exist
 
-Both run an image from v2.2.0. What moving either of them would touch:
+Nothing changes for them by itself: `recreate` keeps the powers a guest has. Before moving one:
 
-- **Any move needs `recreate`, and that drops what was installed outside their folders.** `/work`,
-  `~/.claude`, `/app/.sessions` and `/data` are on their disk and stay. Packages do not: one guest
-  has thousands of files there (graphics libraries, fonts, caches) and a running Tailscale; the
-  other has mostly npm caches, and runs a Next.js site. A list of packages has to be taken first
-  and installed again after. This is true of `recreate` today, not only of this plan.
-- `recreate` needs their terminals closed, and their sites are down for the restart.
-- Their rules lock is put back after `recreate` (it is today too).
-
-So: they stay as they are until steps 1 and 2 have run on a new test guest for a week; then one at
-a time, at an hour agreed with the person, with a copy of the disk made before.
+- `recreate` makes a new container, so what was installed outside `/work`, `~/.claude`,
+  `/app/.sessions` and `/data` is gone: packages from `apt`, `npm -g` and `pip`. Take a list
+  first and install it again after. This is true of any `recreate`, not only of this plan.
+- Its terminals have to be closed, and its sites are down for the restart.
+- The rules lock is put back by `recreate`.
+- Agree the hour with the person, and copy the disk first.
 
 ## Order
 
@@ -114,5 +109,5 @@ a time, at an hour agreed with the person, with a copy of the disk made before.
 |---|---|---|
 | 1 | hours | this note read; a test guest on the real image with Claude signed in |
 | 2 | days | works on a test machine; firewall and disk checks repeated; the way back tried |
-| running guests | an hour each | a week without trouble on the test guest; the person agrees |
+| existing guests | an hour each | a week without trouble on the test guest; the person agrees |
 | 3 | a week or more | decided separately |

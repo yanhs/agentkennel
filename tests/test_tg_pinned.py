@@ -92,9 +92,9 @@ def run(coro):
 
 def test_the_owners_message_goes_to_its_terminal_whatever_the_bridge_has_picked(world):
     p = tg_pinned.Pinned(A, OWNER, tb)
-    m = Msg("price for SiteMaker: keep $99")
+    m = Msg("price for the bakery: keep $99")
     run(p.handle(m, m.text))
-    assert typed(world) == [(f"cs-{A}", "price for SiteMaker: keep $99")]
+    assert typed(world) == [(f"cs-{A}", "price for the bakery: keep $99")]
     assert m.reactions == ["👍"]
     assert tb.get_current(CHAT) == B                       # the bridge's pick untouched
 
