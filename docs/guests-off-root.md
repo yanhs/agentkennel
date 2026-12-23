@@ -113,7 +113,7 @@ moved **whole**: `docker commit`, `docker save | docker load` into the second Do
 | Firewall | the Claude gate answers and knows the guest's pass; internet open; ssh, web server, other containers and other guests closed |
 | Reboot of the machine | everything back by itself, the same data |
 | The way back (old container, copy of the disk) | seconds; the same data |
-| Down time | 26 s with 0.6 GB of programs; 3 GB more took 41 s longer to pass over |
+| Down time | 26 s with 0.6 GB of programs, 15 s of it passing the snapshot over; a snapshot 3 GB larger took 41 s to pass |
 | Space | twice the programs, plus the base image once, plus a copy of the disk's files; at the peak about one image more |
 
 **Traps, each met in the trial**
