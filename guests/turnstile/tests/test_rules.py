@@ -13,8 +13,8 @@ import pytest
 from test_turnstile import FakeUpstream, OWNER  # noqa: F401  (same fake Anthropic)
 import turnstile as ts
 
-SITE = {"on": True, "work": "The website acmerepair.com: its pages, texts, photos, prices.",
-        "folders": ["/work/acme-help"],
+SITE = {"on": True, "work": "The website bakery.example: its pages, texts, photos, prices.",
+        "folders": ["/work/bakery-site"],
         "actions": {"edit": True, "restart": True, "packages": True,
                     "publish": False, "services": False},
         "flag": True}
@@ -108,7 +108,7 @@ def test_rules_apply_with_rules_on_web_or_not(book):
 
 def test_the_rules_text_says_the_work_the_folders_and_what_is_off():
     text = ts.rules_prompt("oleg", SITE)
-    assert "acmerepair.com" in text and "/work/acme-help" in text
+    assert "bakery.example" in text and "/work/bakery-site" in text
     assert "decline" in text.lower()
     assert "publish" in text.lower()                        # named as not allowed
     assert "/flag" in text and "$ANTHROPIC_AUTH_TOKEN" in text
@@ -146,7 +146,7 @@ def test_the_rules_go_into_every_request_whatever_its_system(gate, upstream, boo
     assert status == 200
     got = sent_system(upstream)
     assert isinstance(got, list)
-    assert "acmerepair.com" in got[-1]["text"] and "cache_control" not in got[-1]
+    assert "bakery.example" in got[-1]["text"] and "cache_control" not in got[-1]
     if isinstance(system, list):                            # the cached part untouched
         assert got[0] == system[0]
     elif system:

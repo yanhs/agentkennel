@@ -71,7 +71,7 @@ class FakeGuests:
                             "domain": body.get("domain", "")}
             elif what == "folders":
                 return route.fulfill(status=200, content_type="application/json",
-                                     body=json.dumps({"folders": ["/work/acme-help", "/work/public"]}))
+                                     body=json.dumps({"folders": ["/work/bakery-site", "/work/public"]}))
             elif what == "rules":
                 if self.rules_error:
                     return route.fulfill(status=400, content_type="application/json",
@@ -581,20 +581,20 @@ def open_rules(page, fake):
 def test_rules_keep_the_agent_to_one_job(page, fake):
     guest_rows(page)
     box = open_rules(page, fake)
-    page.wait_for_selector('#guests .grules input[data-folder="/work/acme-help"]')
+    page.wait_for_selector('#guests .grules input[data-folder="/work/bakery-site"]')
     text = box.inner_text()
     for words in ("Anything in its sandbox", "Only this work", "Publish new sites",
                   "strange or illegal"):
         assert words in text, words
     box.query_selector('input[name="grmode-masha"][value="only"]').check()
-    box.query_selector("textarea").fill("The website acmerepair.com")
-    box.query_selector('input[data-folder="/work/acme-help"]').check()
+    box.query_selector("textarea").fill("The website bakery.example")
+    box.query_selector('input[data-folder="/work/bakery-site"]').check()
     box.query_selector("button.grules-save").click()
     page.wait_for_selector('#guests .guest[data-name="masha"] .grules', state="detached")
     path, body, _ = fake.posts[-1]
     assert path == "/api/guests/rules"
     assert body == {"name": "masha", "rules": {
-        "on": True, "work": "The website acmerepair.com", "folders": ["/work/acme-help"],
+        "on": True, "work": "The website bakery.example", "folders": ["/work/bakery-site"],
         "actions": {"edit": True, "restart": True, "packages": True,
                     "publish": False, "services": False},
         "flag": True}}
@@ -605,7 +605,7 @@ def test_rules_keep_the_agent_to_one_job(page, fake):
 def test_rules_form_desktop_screenshot(page, fake):
     guest_rows(page)
     open_rules(page, fake)
-    page.wait_for_selector('#guests .grules input[data-folder="/work/acme-help"]')
+    page.wait_for_selector('#guests .grules input[data-folder="/work/bakery-site"]')
     shot(page, "guests-rules-desktop.png")
 
 
@@ -619,7 +619,7 @@ def test_rules_open_as_they_were_saved(page, fake):
     assert box.query_selector('input[name="grmode-masha"][value="only"]').is_checked()
     assert box.query_selector("textarea").input_value() == "Site"
     assert box.query_selector('input[data-folder="/work/public"]').is_checked()
-    assert not box.query_selector('input[data-folder="/work/acme-help"]').is_checked()
+    assert not box.query_selector('input[data-folder="/work/bakery-site"]').is_checked()
     assert box.query_selector('input[data-action="publish"]').is_checked()
     assert not box.query_selector('input[data-action="restart"]').is_checked()
     assert not box.query_selector('input.grules-flag').is_checked()

@@ -2690,7 +2690,7 @@ async def on_file(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     (public URL or local path) and hand the local path + URL to the current terminal,
     with the caption as the words. No caption and no terminal picked: just the link.
     (Until 2026-11-03 a file without a caption stopped at the link — the owner sent a
-    photo to «Handbook» and the terminal never heard of it.)"""
+    photo to «Books» and the terminal never heard of it.)"""
     msg = update.message
     info = _media_info(msg)
     if not info:

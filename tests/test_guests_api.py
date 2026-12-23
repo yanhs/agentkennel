@@ -548,9 +548,9 @@ def test_rules_must_be_an_object(g, rules):
 
 def test_folders_come_from_the_sandbox(g):
     configure(g)
-    g.behave(folders=["/work/acme-help", "/work/public"])
+    g.behave(folders=["/work/bakery-site", "/work/public"])
     assert post(g.base, "/api/guests/folders", {"name": "masha"}) == (
-        200, {"folders": ["/work/acme-help", "/work/public"]})
+        200, {"folders": ["/work/bakery-site", "/work/public"]})
 
 
 # ── Claude keys: /claude, /settings, /owner-key (Task 9) ──

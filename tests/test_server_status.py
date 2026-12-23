@@ -718,16 +718,16 @@ def test_kept_services_are_sites_and_apps_by_their_own_name(tmp_path):
     fp = FakeProc(tmp_path / "proc")
     fp.add(1, "docker-init", 0, cgroup="0::/", argv=["/sbin/docker-init"])
     fp.add(30, "python3", 1, cgroup="0::/", argv=["python3", "services_keeper.py"])
-    fp.add(595, "bash", 30, cgroup="0::/", argv=["bash", "/work/.services/acme-help.sh"], start=4242)
+    fp.add(595, "bash", 30, cgroup="0::/", argv=["bash", "/work/.services/bakery-site.sh"], start=4242)
     fp.add(596, "next-server (v", 595, cgroup="0::/", argv=["next-server (v15.1.0)"], rss_mb=180)
     fp.add(700, "python3", 30, cgroup="0::/", argv=["python3", "bot.py"], start=5000)   # pid reused
-    status = {"acme-help": {"state": "running", "pid": 595, "start_ticks": 4242},
+    status = {"bakery-site": {"state": "running", "pid": 595, "start_ticks": 4242},
               "old-bot": {"state": "running", "pid": 700, "start_ticks": 1},
               "tunnel": {"state": "stopped", "pid": None}}
     c = make_collector(fp, Clock(), kept_services=lambda: status)
     snap = c.sample()
-    m = member(snap, "apps", lambda m: m["id"] == "svc:acme-help")
-    assert m["name"] == "acme-help" and m["kind"] == "service"
+    m = member(snap, "apps", lambda m: m["id"] == "svc:bakery-site")
+    assert m["name"] == "bakery-site" and m["kind"] == "service"
     assert m["rss_mb"] == pytest.approx(190, abs=1)          # the script and the site
     # a recorded pid that now names another process is not that service
     assert not [x for x in group(snap, "apps")["members"] if x["id"] == "svc:old-bot"]

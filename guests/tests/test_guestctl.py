@@ -681,7 +681,7 @@ def test_web_off_is_a_command():
 # --------------------------------------------------------------------------- #
 # rules: what a guest's agent may do (owner, 12.11.2026), set from the Server page
 # --------------------------------------------------------------------------- #
-SITE_RULES = {"on": True, "work": "The website acmerepair.com", "folders": ["/work/acme-help"],
+SITE_RULES = {"on": True, "work": "The website bakery.example", "folders": ["/work/bakery-site"],
               "actions": {"edit": True, "publish": False}, "flag": True}
 
 
@@ -689,7 +689,7 @@ def test_rules_are_set_and_listed(monkeypatch, tmp_path, capsys):
     import json as _json
     book = _book_with_anna(monkeypatch, tmp_path)
     gc.cmd_rules(type("A", (), {"name": "anna", "rules": _json.dumps(SITE_RULES)})())
-    assert book.get("anna").rules["work"] == "The website acmerepair.com"
+    assert book.get("anna").rules["work"] == "The website bakery.example"
     monkeypatch.setattr(gc, "_registry", lambda: {"anna": {"port": 18101}})
     monkeypatch.setattr(gc, "container_state", lambda name: "running")
     monkeypatch.setattr(gc, "web_exists", lambda name: False)
@@ -711,13 +711,13 @@ def test_folders_lists_the_sandboxs_work_folders(monkeypatch, capsys):
     calls = []
 
     class R:
-        returncode, stdout = 0, "acme-help\nacme-help-live\npublic\ntg-uploads\n"
+        returncode, stdout = 0, "bakery-site\nbakery-site-live\npublic\ntg-uploads\n"
 
     monkeypatch.setattr(gc, "_docker", lambda *a, **k: calls.append(a) or R())
     gc.cmd_folders(type("A", (), {"name": "anna"})())
     import json as _json
     assert _json.loads(capsys.readouterr().out) == {
-        "folders": ["/work/acme-help", "/work/acme-help-live", "/work/public"],
+        "folders": ["/work/bakery-site", "/work/bakery-site-live", "/work/public"],
         "always": ["/work/tg-uploads"]}    # the Telegram inbox: always allowed, no checkbox
     assert calls[0][:2] == ("exec", "sbx-anna")
 

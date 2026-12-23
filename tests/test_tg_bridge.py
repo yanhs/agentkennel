@@ -964,7 +964,7 @@ def _file_update(caption, sink):
 
 
 def test_on_file_without_caption_still_reaches_the_terminal(monkeypatch, tmp_path):
-    # 2026-11-03: the owner sent a photo with no caption to «Handbook»; the bot saved
+    # 2026-11-03: the owner sent a photo with no caption to «Books»; the bot saved
     # it and replied with the link, but the terminal never heard of it
     import asyncio
     monkeypatch.setattr(tb, "TGFILES_DIR", str(tmp_path))
