@@ -3,7 +3,9 @@ endlessly, and behind it are terminals with full power over the server).
 
 MAX_FAILS wrong passwords within WINDOW seconds -> that address is refused for BANS seconds
 without its password being checked. Whoever goes on after a ban is refused for longer each
-time (BANS): someone who mistyped waits 15 minutes, a guessing machine gets 5 tries a day.
+time (BANS). One address gets about 120 tries a day at most, whether it runs into the bans
+(5, then an hour) or stays just under them (4 an hour); with a 15-minute window the patient
+one had 384.
 Kept in memory: a restart forgets it. Other visitors are never affected, so a stranger can't lock the owner out from
 another address."""
 import ipaddress
@@ -12,8 +14,8 @@ import threading
 import time
 
 MAX_FAILS = 5
-WINDOW = 15 * 60
-BANS = (15 * 60, 3600, 6 * 3600, 24 * 3600)      # the 1st, 2nd, 3rd, any later ban in a row
+WINDOW = 3600
+BANS = (15 * 60, 3600)     # the first ban, any later one in a row
 REMEMBER = 24 * 3600       # this long after a ban ended, the next one is a first again
 MAX_KEYS = 10_000          # memory bound against a flood of addresses
 

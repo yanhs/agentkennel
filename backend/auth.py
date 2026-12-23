@@ -308,8 +308,8 @@ def login_html(error=False, locked_minutes=0):
     need_user = _login_needs_user()
     err = ("Invalid username or password" if need_user else "Invalid password")
     if locked_minutes:
-        wait = f"{locked_minutes} min" if locked_minutes <= 90 else f"{-(-locked_minutes // 60)} hours"
-        err, error = (f"Too many failed attempts. Try again in {wait}."), True
+        err, error = ("Too many wrong passwords from this address. Try again in "
+                      f"{locked_minutes} minute{'s' if locked_minutes != 1 else ''}."), True
     return (LOGIN_HTML
             .replace("__USER__", _LOGIN_USER_FIELD if need_user else "")
             .replace("__PFOCUS__", "" if need_user else " autofocus")
@@ -485,7 +485,9 @@ class AuthHandler(BaseHTTPRequestHandler):
             LOGIN_GUARD.succeeded(key)
             self._login_cookie(user)
         else:
-            LOGIN_GUARD.failed(key)
+            if LOGIN_GUARD.failed(key):      # this one starts a ban: say so now, not next time
+                left = LOGIN_GUARD.banned_for(key)
+                return self._html(login_html(locked_minutes=(left + 59) // 60), 429)
             self._send_login(error=True)
 
     def log_message(self, *args):

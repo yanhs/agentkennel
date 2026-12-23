@@ -157,11 +157,13 @@ def test_correct_password_logs_in(server):
 
 
 def test_banned_visitor_is_refused_even_with_the_right_password(server):
-    for _ in range(5):
+    for _ in range(4):
         assert _login(server, "wrong", "93.184.216.34")[0] == 401
+    status, _, page = _login(server, "wrong", "93.184.216.34")
+    assert status == 429 and "Too many wrong passwords from this address. Try again in 15 minutes" in page
     status, cookie, page = _login(server, "right-password-1", "93.184.216.34")
     assert status == 429 and not cookie
-    assert "Too many failed attempts" in page
+    assert "Too many wrong passwords from this address" in page
 
 
 def test_another_visitor_still_logs_in_during_a_ban(server):
@@ -181,7 +183,7 @@ def test_each_ban_in_a_row_is_longer_and_a_success_starts_over():
         left = g.banned_for("a")
         now[0] += left + 1
         return round(left / 60)
-    assert [ban() for _ in range(5)] == [15, 60, 360, 1440, 1440]
+    assert [ban() for _ in range(5)] == [15, 60, 60, 60, 60]
     g.succeeded("a")
     assert ban() == 15
     now[0] += 25 * 3600
@@ -195,3 +197,17 @@ def test_a_guesser_behind_cloudflare_does_not_lock_out_the_owner_on_the_same_edg
     assert _login(server, "right-password-1", edge, cf="93.184.216.34")[0] == 429
     status, cookie, _ = _login(server, "right-password-1", edge, cf="151.101.1.1")
     assert status == 302 and cookie
+
+
+def test_no_pace_of_guessing_gets_more_than_a_few_tries_an_hour():
+    # patient (always just under the limit) or not: tries in a day from one address
+    for burst in range(1, 6):
+        now, tries = [0.0], 0
+        g = LoginGuard(clock=lambda: now[0])
+        while now[0] < 86400:
+            if g.banned_for("a") or len([t for t in g._fails.get("a", []) if now[0] - t < g.window]) >= burst:
+                now[0] += 60
+                continue
+            g.failed("a")
+            tries += 1
+        assert tries <= 130, (burst, tries)
