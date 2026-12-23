@@ -96,4 +96,6 @@ def before_recreate(name: str, info: dict, image: str, place: str, docker: Calla
 def forget_bridge(mnt) -> None:
     """The stopped sandbox's note of its Telegram bridge's process number. An AgentKennel before
     2.12 takes any program with that number in the next sandbox for the bridge, and starts none."""
-    subprocess.run(["sudo", "-n", "rm", "-f", f"{mnt}/sessions/tg_bridge.pid"], capture_output=True, text=True)
+    # find, not rm: it doesn't follow a link the guest may have put there
+    subprocess.run(["sudo", "-n", "find", f"{mnt}/sessions", "-maxdepth", "1", "-name", "tg_bridge.pid", "-delete"],
+                   capture_output=True, text=True)
