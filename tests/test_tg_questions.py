@@ -237,6 +237,8 @@ def test_the_follower_asks_there_once_and_in_the_main_chat_without_it(monkeypatc
             asked.append((text, chat_id))
             return self.answers
     fake = Fake()
+    for left in (tb._shown_menu, tb._follow_mem, tb.tg_live._typing, tb.tg_live._live):
+        left.clear()                                  # by a test before this one, for the same terminal
     monkeypatch.setattr(tb, "_questions", fake)
     bot, sent, _ = _follow_setup(monkeypatch, [("a", "")], pane=RM_PANE)
 
