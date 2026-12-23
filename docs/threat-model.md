@@ -29,7 +29,7 @@ The address of a new install is public within minutes: certificates are listed i
 - **Stops them:** nothing. They have your terminals. The Telegram bot answers only your account,
   so that account is a key too: turn on its Two-Step Verification.
 - **Limits it:** a sign-in lasts 30 days and is renewed by use. Changing the password signs every
-  other browser out *(from the release after v2.9.0)*; `install.sh --reset-password` does it from the
+  other browser out; `install.sh --reset-password` does it from the
   server. A terminal page that is already open stays connected until it is reloaded.
 
 ### An agent misled by something it read
@@ -62,8 +62,8 @@ Someone you gave an agent of their own ([Guests](../guests/README.md)).
 ### The code you install
 
 - **Stops some of it:** the installer takes the latest release, not the branch being worked on, and
-  checks ttyd and Caddy against checksums written in the repository *(the checksums: from the
-  release after v2.9.0)*. Node.js comes from NodeSource's signed packages and Claude Code from npm.
+  checks ttyd and Caddy against checksums written in the repository. Node.js comes from
+  NodeSource's signed packages and Claude Code from npm.
 - **Doesn't:** the installer script itself comes from GitHub over HTTPS and isn't signed. Whoever
   controls the GitHub account controls it. Read it first: the install command saves it to a file.
 

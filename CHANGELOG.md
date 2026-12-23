@@ -2,16 +2,16 @@
 
 All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 
-## Unreleased
+## v2.10.0 — A new password ends other sessions; the installer takes a release and checks its downloads; agents can ask first
 
-- **Telegram: the answer looks the way Claude wrote it**: bold, italics, `code`, code blocks, headings, lists, links. A table is preformatted text with its columns lined up. If Telegram refuses a message, the same words go out plain.
-- **Telegram: an answer longer than the terminal's screen comes whole.** Claude Code keeps nothing above the screen, so the start of a long answer was missing in the chat.
-- **Agents can ask before each command:** `AGENTKENNEL_PERMISSIONS=ask`. The default is unchanged: they don't. The answer is given in the terminal or by a button in Telegram, not on the task board.
-- **Telegram: a permission question shows the command it is about**, whole. Before, only "Do you want to proceed?" came. A button answers only the question it stands under: an old "Yes" no longer allows whatever is open now.
-- **Guests: root in a new sandbox has fewer powers** (8 of Docker's 14 capabilities). `apt`, PostgreSQL, npm, pip, services, Playwright's Chromium (with `--no-sandbox`, as before) and Tailscale in userspace mode work. What no longer works in a new sandbox: an SSH server (it needs chroot), raw network scans, packages that set file capabilities. For one guest: `guestctl recreate <name> --powers docker` gives them back, `--powers short` takes them away again. Guests you already have keep what they have.
-- **What the installer writes into `~/.claude/CLAUDE.md` is listed in the README**, with how to remove each block. Three working habits (tests, dev first, links) now stand under their own heading, "Working habits", apart from safety. Two blocks are no longer written, Next.js for websites and small files; an update takes them out unless you edited them.
 - **Changing the password signs every other browser out.** Before, a browser that was signed in stayed in for up to 30 days, also one that wasn't yours.
 - **The installer installs the latest release**, not whatever master is at that moment; `--master` (or `AGENTKENNEL_BRANCH=master`) takes the newest code. **ttyd and Caddy are checked against checksums** written in the repository, in the Docker image too; a mismatch stops the install.
+- **Agents can ask before each command:** `AGENTKENNEL_PERMISSIONS=ask`. The default is unchanged: they don't. The answer is given in the terminal or by a button in Telegram, not on the task board. The Telegram buttons for it are tested against the bridge, not yet in a live chat.
+- **Telegram: a permission question shows the command it is about**, whole. Before, only "Do you want to proceed?" came. A button answers only the question it stands under: an old "Yes" no longer allows whatever is open now.
+- **Guests: root in a new sandbox has fewer powers** (8 of Docker's 14 capabilities). `apt`, PostgreSQL, npm, pip, services, Playwright's Chromium (with `--no-sandbox`, as before) and Tailscale in userspace mode work. What no longer works in a new sandbox: an SSH server (it needs chroot), raw network scans, packages that set file capabilities. For one guest: `guestctl recreate <name> --powers docker` gives them back, `--powers short` takes them away again. Not measured: a guest with a disk image of its own. Guests you already have keep what they have.
+- **What the installer writes into `~/.claude/CLAUDE.md` is listed in the README**, with how to remove each block. Three working habits (tests, dev first, links) now stand under their own heading, "Working habits", apart from safety. Two blocks are no longer written, Next.js for websites and small files; an update takes them out unless you edited them.
+- **Telegram: the answer looks the way Claude wrote it**: bold, italics, `code`, code blocks, headings, lists, links. A table is preformatted text with its columns lined up. If Telegram refuses a message, the same words go out plain.
+- **Telegram: an answer longer than the terminal's screen comes whole.** Claude Code keeps nothing above the screen, so the start of a long answer was missing in the chat.
 - **[SECURITY.md](SECURITY.md) says how to report a hole privately, and [docs/threat-model.md](docs/threat-model.md)** who could attack an install, what stops them and what doesn't.
 - **If unloading of idle terminals keeps failing, you hear about it in Telegram**, once, and once more when it works again. Its log has a line only when something was unloaded or failed.
 - **Docker: the update window says where to run the command** and that it stops agents at work; the README has the update steps too.

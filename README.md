@@ -60,7 +60,7 @@ curl -fsSL https://raw.githubusercontent.com/yanhs/agentkennel/master/install.sh
 
 The command saves `install.sh` first, so you can read it before running it, and a failed
 download stops loudly instead of silently doing nothing. It installs the latest release
-(`bash install.sh --master`: the newest code instead) and, from the release after v2.9.0, stops
+(`bash install.sh --master`: the newest code instead) and stops
 if ttyd or Caddy doesn't match the checksum written in this repository. Installing as root on purpose:
 `AGENTKENNEL_ALLOW_ROOT=1` (the agents then run as root).
 
@@ -80,12 +80,13 @@ docker compose up -d --wait && docker compose logs agentkennel | grep setup
 > touch the host. [Safety](#-safety-what-agents-never-do-without-you) lists what they never
 > do without you; the [Security model](#-security-model) says what the password guards.
 > **Why, and how to change it:** an agent that stops at every command does nothing while you are
-> away; from the release after v2.9.0, `AGENTKENNEL_PERMISSIONS=ask` in
+> away; `AGENTKENNEL_PERMISSIONS=ask` in
 > `.env` makes them ask ([Configuration](docs/configuration.md)).
-> You then answer in the terminal, or in Telegram with a button under the command itself. The task
+> You then answer in the terminal, or in Telegram with a button under the command itself. (The buttons
+> for these questions are new: tested against the bridge, not yet in a live chat.) The task
 > board can't answer these: it is for the questions agents ask in their own words.
 
-**Latest: v2.9.0** — a terminal with a pending timer stays loaded until it fires, and the panel says when the Claude key is refused. [CHANGELOG](CHANGELOG.md)
+**Latest: v2.10.0** — changing the password signs every other browser out, the installer takes the latest release and checks what it downloads, and agents can ask before each command. [CHANGELOG](CHANGELOG.md)
 
 ## How it compares
 
@@ -269,7 +270,7 @@ privately: [SECURITY.md](SECURITY.md). Plainly:
 - **Wrong passwords lock the address out.** Five in an hour lock that address out for
   15 minutes, then for an hour each time if it goes on. Other addresses can still sign in, and a
   restart forgets the locks (`sudo systemctl restart agentkennel-status`). Change the password with
-  **⋯ → Password**; from the release after v2.9.0 that also signs every other browser out.
+  **⋯ → Password**; that also signs every other browser out.
 - **Set the password right away.** A new install's HTTPS name (`<ip>.sslip.io` or your
   domain) shows up in public certificate logs within minutes, and scanners watch those logs.
   Only the one-time setup link can set the password. It works once, for 24 hours; run the
