@@ -24,7 +24,7 @@ class Docker:
     """Both Dockers in one: writes down what is asked (">" = the second one), fails on demand."""
 
     def __init__(self):
-        self.calls, self.fail = [], []
+        self.calls, self.fail, self.after_stop = [], [], "false no"
 
     def __call__(self, words, **kw):
         words = [str(w) for w in words]
@@ -40,6 +40,8 @@ class Docker:
             out = json.dumps(["bash", "/app/docker/entrypoint.sh"])
         elif ".RootFS.Layers" in line:
             out = "20 800000000"
+        elif ".RestartPolicy." in line:
+            out = self.after_stop
         elif ".State." in line:
             out = "true" if "Running" in line else "running"
         if bad and kw.get("check"):
@@ -333,9 +335,32 @@ def test_a_move_cut_off_by_the_server_is_recovered(server, monkeypatch, back, st
     assert "moving" not in e and "docker" not in e and e["ip"] == "172.31.250.11"
     assert server.shifted[-1] == -where.SHIFT
     assert d.at("update --restart unless-stopped") < d.at("start sbx-anna")
-    assert d.at(">rename sbx-anna left-anna-") < d.at("start sbx-anna")
+    if back or step == "start":                                     # a box may be there: put aside first
+        assert d.at(">stop") < d.at(">rename sbx-anna left-anna-") < d.at("start sbx-anna")
     with pytest.raises(SystemExit):
         go(recover=True)
+
+
+@pytest.mark.parametrize("why", ["down", "deaf", "runs on", "comes back at boot", "keeps its name"])
+def test_recover_never_leaves_two_sandboxes_on_one_disk(server, monkeypatch, why):
+    entry_ = server.reg["anna"]
+    entry_["moving"] = {"image": "ak-guest:1", "ip": "172.31.250.11", "ran": True, "there": True}
+    gc._save_registry(server.reg)
+    d = server.docker
+    if why == "down":
+        server.up = False
+    d.fail = {"deaf": [">version"], "keeps its name": [">rename"]}.get(why, [])
+    d.after_stop = {"runs on": "true no", "comes back at boot": "false unless-stopped"}.get(why, "false no")
+    with pytest.raises(SystemExit):
+        go(recover=True)
+    assert not d.has("start") and not server.shifted and entry()["moving"]
+
+
+def test_recover_needs_no_second_docker_when_nothing_was_made_there(server):
+    server.reg["anna"]["moving"] = {"image": "ak-guest:1", "ip": "172.31.250.11", "ran": True}
+    gc._save_registry(server.reg)
+    server.up = False
+    assert go(recover=True) == 0 and server.docker.has("start sbx-anna")
 
 
 def test_a_guest_added_during_a_move_is_not_forgotten(server, monkeypatch):

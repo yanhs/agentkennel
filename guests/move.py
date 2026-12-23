@@ -150,6 +150,8 @@ def _go(a, reg: dict, gc) -> int:
         where.copy_image(own, "main", "guests")
         shifted = True
         shift.disk_to(mnt, where.SHIFT)
+        info["moving"]["there"] = True             # from here on a box of it may be in the second Docker
+        _save(gc, name, info)
         where.put(name, "guests")
         docker(*gc.container_args(name, info["port"], env["ANTHROPIC_AUTH_TOKEN"], gc.envcompat.get("PASSWORD", env=env),
                                   own, info["public_key"], ip=ip, disk=True,
@@ -197,7 +199,7 @@ def _back(name: str, reg: dict, gc) -> int:
     old = info.get("moved_from")
     if not old:
         raise SystemExit(f"{name}: there is no old sandbox to go back to")
-    info["moving"] = {**{k: v for k, v in old.items() if k in REMEMBER}, "ran": True}
+    info["moving"] = {**{k: v for k, v in old.items() if k in REMEMBER}, "ran": True, "there": True}
     _save(gc, name, info)
     docker("update", "--restart", "no", box)
     docker("stop", "-t", "30", box)
@@ -207,17 +209,36 @@ def _back(name: str, reg: dict, gc) -> int:
     return _first_again(name, reg, gc, old)
 
 
+def _off_there(name: str) -> None:
+    """The box in the second Docker is off for good, and seen to be: two of them on one disk, each
+    with its own owners, would ruin it."""
+    box = f"sbx-{name}"
+
+    def ask(*words):
+        return subprocess.run(where.on("guests", ["docker", *words]), capture_output=True, text=True)
+    if not where.ready() or ask("version").returncode:
+        raise SystemExit(f"{name}: the second Docker does not answer, and {box} may be in it. Start it first "
+                         "(systemctl start docker-guests), then --recover again")
+    if ask("inspect", "-f", "{{.State.Status}}", box).returncode:
+        return                                     # it was never made, or has been renamed already
+    ask("update", "--restart", "no", box)
+    ask("stop", "-t", "30", box)
+    state = ask("inspect", "-f", "{{.State.Running}} {{.HostConfig.RestartPolicy.Name}}", box).stdout.split()
+    if state != ["false", "no"]:
+        raise SystemExit(f"{name}: {box} in the second Docker could not be stopped ({' '.join(state)}); nothing was changed")
+    r = ask("rename", box, f"left-{name}-{int(time.time())}")
+    if r.returncode:
+        raise SystemExit(f"{name}: {box} in the second Docker could not be put aside ({r.stderr.strip()[-200:]})")
+
+
 def _recover(name: str, reg: dict, gc) -> int:
     """Whatever step the move was cut off at, there or back: each step here may be done already."""
     info = reg[name]
     was = info.get("moving")
     if not was:
         raise SystemExit(f"{name}: no move was cut off")
-    left = f"left-{name}-{int(time.time())}"
-    if where.ready():
-        for words in (["update", "--restart", "no", f"sbx-{name}"], ["stop", "-t", "30", f"sbx-{name}"],
-                      ["rename", f"sbx-{name}", left]):
-            subprocess.run(where.on("guests", ["docker", *words]), capture_output=True, text=True)
+    if was.get("there"):
+        _off_there(name)
     where.put(name, "main")
     gc._docker("stop", "-t", "30", f"sbx-{name}")
     gc.disk_ready(name, info)
