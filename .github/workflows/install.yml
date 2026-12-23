@@ -120,6 +120,10 @@ jobs:
             sleep 2
           done
           echo "$out"; exit 1
+      - name: a guest with a disk of its own (made, filled, restarted, removed)
+        run: |
+          sed -i 's/^GUESTS_DOMAIN=.*/GUESTS_DOMAIN=guests.example.test/' guests/.env
+          GUEST_DISK_E2E=throwaway python3 tests/install/guest_disk_e2e.py
       - name: logs on failure
         if: failure()
         run: |
