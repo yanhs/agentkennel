@@ -504,7 +504,7 @@ def test_restarting_a_service_never_kills_the_agents(box, name):
 def test_sessions_unit_runs_the_one_ttyd(box):
     u = render(box, "agentkennel-sessions.service")
     line = next(l for l in u.splitlines() if l.startswith("ExecStart="))
-    for part in ("/usr/local/bin/ttyd", "-W", "-a", "-O", "-i lo", "-p 3031",
+    for part in ("/usr/local/bin/ttyd", "-W", "-a", "-O", ".sessions/run/sess.sock",
                  "--base-path /sess", "/home/tester/agentkennel/open-session.sh"):
         assert part in line, part
 

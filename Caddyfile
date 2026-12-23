@@ -4,6 +4,9 @@
 # (or <ip>.sslip.io) for automatic HTTPS; default is plain http on :8765.
 {
 	email {$AGENTKENNEL_EMAIL:you@example.com}
+	# whoever reaches the admin API can point any address at the terminals: on a server install
+	# it is a socket only the panel's user can open, like every upstream below (localnet.py)
+	admin {$AGENTKENNEL_CADDY_ADMIN:localhost:2019}
 	# install.sh's per-mode options (self-signed / alternate port); nothing without it
 	import "{$AGENTKENNEL_CADDY_GLOBAL:/dev/null}"
 	# a proxy of your own on this machine or its private network (nginx in front, Docker's
@@ -30,13 +33,13 @@
 	route {
 		# login / change-password pages + the auth probe — reachable without a session
 		handle /login* {
-			reverse_proxy 127.0.0.1:3046
+			reverse_proxy {$AGENTKENNEL_UP_LOGIN:127.0.0.1:3046}
 		}
 		handle /logout* {
-			reverse_proxy 127.0.0.1:3046
+			reverse_proxy {$AGENTKENNEL_UP_LOGIN:127.0.0.1:3046}
 		}
 		handle /change-password* {
-			reverse_proxy 127.0.0.1:3046
+			reverse_proxy {$AGENTKENNEL_UP_LOGIN:127.0.0.1:3046}
 		}
 
 		# the tab / bookmark / home-screen icon: public, so the login page shows it too
@@ -46,7 +49,7 @@
 		}
 
 		# gate everything else: valid session cookie required, else redirect to /login
-		forward_auth 127.0.0.1:3046 {
+		forward_auth {$AGENTKENNEL_UP_LOGIN:127.0.0.1:3046} {
 			uri /check
 			@unauth status 401
 			handle_response @unauth {
@@ -61,7 +64,7 @@
 		# which ttyd -O compares with the websocket's Origin.
 		redir /sess /sess/?{query}
 		handle /sess/* {
-			reverse_proxy 127.0.0.1:3031 {
+			reverse_proxy {$AGENTKENNEL_UP_SESS:127.0.0.1:3031} {
 				# a reload (a guest's address or site changing) would close every open
 				# terminal at once; keep them 1 h (the browser reconnects after that). The
 				# site gate's rate limit keeps the old configs held meanwhile few.
@@ -70,60 +73,60 @@
 		}
 		# the library's registry API (status_server) — full path kept: /api/library/...
 		handle /api/library* {
-			reverse_proxy 127.0.0.1:3011
+			reverse_proxy {$AGENTKENNEL_UP_API:127.0.0.1:3011}
 		}
 
 		# Server tab (web/server.html): CPU / RAM of agents, sites and jobs — status_server
 		handle /api/server {
-			reverse_proxy 127.0.0.1:3011
+			reverse_proxy {$AGENTKENNEL_UP_API:127.0.0.1:3011}
 		}
 
 		# the Claude allowance (5 hours / week) and today by terminal — status_server
 		handle /api/quota* {
-			reverse_proxy 127.0.0.1:3011
+			reverse_proxy {$AGENTKENNEL_UP_API:127.0.0.1:3011}
 		}
 
 		# Server tab, Services block: the services keeper's list, log and buttons — status_server
 		handle /api/services* {
-			reverse_proxy 127.0.0.1:3011
+			reverse_proxy {$AGENTKENNEL_UP_API:127.0.0.1:3011}
 		}
 
 		# Server tab, Guests block: the optional guests module (guests/guestctl.py) — status_server
 		handle /api/guests* {
-			reverse_proxy 127.0.0.1:3011
+			reverse_proxy {$AGENTKENNEL_UP_API:127.0.0.1:3011}
 		}
 
 		# updates: a new release, the Update button, the night-time patch setting — status_server
 		handle /api/update* {
-			reverse_proxy 127.0.0.1:3011
+			reverse_proxy {$AGENTKENNEL_UP_API:127.0.0.1:3011}
 		}
 
 		# Telegram-bot setup page (status_server, behind the login gate)
 		handle /telegram* {
-			reverse_proxy 127.0.0.1:3011
+			reverse_proxy {$AGENTKENNEL_UP_API:127.0.0.1:3011}
 		}
 
 		# task board (the 📋 Tasks button) — its own backend on :9308
 		redir /tasks /tasks/
 		handle_path /tasks/* {
-			reverse_proxy 127.0.0.1:9308
+			reverse_proxy {$AGENTKENNEL_UP_TASKS:127.0.0.1:9308}
 		}
 
 		handle_path /api/terminal-status* {
-			reverse_proxy 127.0.0.1:3011
+			reverse_proxy {$AGENTKENNEL_UP_API:127.0.0.1:3011}
 		}
 		handle_path /api/tmux-buffer/* {
-			reverse_proxy 127.0.0.1:3045
+			reverse_proxy {$AGENTKENNEL_UP_BUFFER:127.0.0.1:3045}
 		}
 		handle_path /api/page-version* {
-			reverse_proxy 127.0.0.1:3014
+			reverse_proxy {$AGENTKENNEL_UP_LIVE:127.0.0.1:3014}
 		}
 		handle_path /api/paste-image* {
-			reverse_proxy 127.0.0.1:3047
+			reverse_proxy {$AGENTKENNEL_UP_PASTE:127.0.0.1:3047}
 		}
 		# 📎 File uploads (status_server, same port as the image paste) — full path kept
 		handle /api/upload* {
-			reverse_proxy 127.0.0.1:3047
+			reverse_proxy {$AGENTKENNEL_UP_PASTE:127.0.0.1:3047}
 		}
 		# HTML revalidates every time: after logout the browser must ask again
 		# (and get the login redirect) instead of showing a cached, dead dashboard

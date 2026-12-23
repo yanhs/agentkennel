@@ -20,6 +20,8 @@ from urllib.parse import parse_qs, urlsplit
 BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE))
 import archive  # noqa: E402
+sys.path.insert(1, str(BASE.parent))
+import localnet  # noqa: E402
 import asks  # noqa: E402  (the "For you" section: agents' questions to the owner)
 # Same env var as tracker.py so the CLI and the server share one state file. The
 # entrypoint points this at the persistent volume so the board survives a recreate.
@@ -197,12 +199,12 @@ class H(BaseHTTPRequestHandler):
 
 
 def make_server(port=PORT):
-    s = ThreadingHTTPServer(("127.0.0.1", port), H)
+    s = localnet.server(ThreadingHTTPServer, "tasks", H, port)
     s.daemon_threads = True
     return s
 
 
 if __name__ == "__main__":
     asks.recover(STATE)        # nothing is being typed at the start
-    print(f"[tracker] serving on 127.0.0.1:{PORT}", flush=True)
+    print(f"[tracker] serving on {localnet.run_dir() or f'127.0.0.1:{PORT}'}", flush=True)
     make_server().serve_forever()

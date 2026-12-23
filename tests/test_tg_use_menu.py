@@ -36,7 +36,7 @@ def test_quota_line_keeps_a_spent_allowance_at_100():
 def test_fetch_quota_never_raises(monkeypatch):
     def boom(*a, **k):
         raise OSError("refused")
-    monkeypatch.setattr(um.urllib.request, "urlopen", boom)
+    monkeypatch.setattr(um.localnet, "urlopen", boom)
     assert um.fetch_quota() is None
 
 

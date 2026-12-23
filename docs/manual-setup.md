@@ -50,6 +50,8 @@ AGENTKENNEL_ORIGIN=https://agents.example.com python3 status_server.py &
 # 2) ONE ttyd for every terminal: /sess/?arg=<code> runs open-session.sh <code>
 #    (-a passes ?arg= to the script, -O checks the WebSocket origin)
 ttyd -W -a -O -i lo -p 3031 --base-path /sess bash ./open-session.sh &
+#    These ports have no login of their own: any account on the machine can open them. A proxy
+#    that runs as your user can use sockets instead, as ./start.sh does (AGENTKENNEL_RUN).
 #    or with PM2:  pm2 start sessions.pm2.config.js && pm2 save
 
 # 3) the task board (the T button)

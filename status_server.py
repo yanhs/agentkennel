@@ -95,7 +95,7 @@ sys.modules[__name__].__class__ = _Facade
 # what the command line below uses, by name (all of it is re-exported above as well)
 from backend.telegram import tg_autostart  # noqa: E402
 from backend.server_tab import SERVER_COLLECTOR  # noqa: E402
-from backend.http_api import Handler  # noqa: E402
+from backend.http_api import GuestEntryHandler, Handler  # noqa: E402
 from backend.live import BufferHandler, LiveHandler  # noqa: E402
 from backend.updates import UpdateScheduler  # noqa: E402
 from backend.auth import AuthHandler, PASSFILE, reset_password, setup_link_path, setup_url  # noqa: E402
@@ -123,9 +123,11 @@ if __name__ == "__main__":
     SERVER_COLLECTOR.start()  # /api/server: sample /proc every 5 s
     UpdateScheduler().start()  # /api/update: the daily release check, idle queue, night updates
     tg_autostart()  # bring the Telegram bridge back up if it was configured + enabled
-    Thread(target=lambda: HTTPServer(("127.0.0.1", 3014), LiveHandler).serve_forever(), daemon=True).start()
-    Thread(target=lambda: HTTPServer(("127.0.0.1", 3045), BufferHandler).serve_forever(), daemon=True).start()
-    Thread(target=lambda: HTTPServer(("127.0.0.1", 3046), AuthHandler).serve_forever(), daemon=True).start()
-    # threaded: a 100 MB upload must not hold up an image paste
-    Thread(target=lambda: ThreadingHTTPServer(("127.0.0.1", 3047), PasteHandler).serve_forever(), daemon=True).start()
-    HTTPServer(("127.0.0.1", 3011), Handler).serve_forever()
+    import localnet                      # sockets on a server install, 127.0.0.1 ports otherwise
+    # threaded paste: a 100 MB upload must not hold up an image paste
+    for cls, name, handler in ((HTTPServer, "live", LiveHandler), (HTTPServer, "buffer", BufferHandler),
+                               (HTTPServer, "login", AuthHandler), (ThreadingHTTPServer, "paste", PasteHandler)):
+        Thread(target=localnet.server(cls, name, handler).serve_forever, daemon=True).start()
+    if localnet.run_dir():               # the guests' one-time sign-in link still comes to the port
+        Thread(target=HTTPServer(("127.0.0.1", 3011), GuestEntryHandler).serve_forever, daemon=True).start()
+    localnet.server(HTTPServer, "api", Handler).serve_forever()

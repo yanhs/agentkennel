@@ -10,7 +10,8 @@ them into Telegram buttons and handles the taps (on_use_action_cb)."""
 from __future__ import annotations
 
 import json
-import urllib.request
+
+import localnet
 
 QUOTA_URL = "http://127.0.0.1:3011/api/quota"   # status_server, like the agent labels
 QUOTA_TIMEOUT = 3
@@ -22,7 +23,7 @@ PATTERN = r"^(unew|uarc|ucmp:[^:]+|urst:[^:]+)$"
 def fetch_quota() -> dict | None:
     """The dashboard's /api/quota answer, or None when it cannot be had."""
     try:
-        with urllib.request.urlopen(QUOTA_URL, timeout=QUOTA_TIMEOUT) as r:
+        with localnet.urlopen(QUOTA_URL, timeout=QUOTA_TIMEOUT) as r:
             data = json.load(r)
     except Exception:  # noqa: BLE001 — the menu goes on without the numbers
         return None

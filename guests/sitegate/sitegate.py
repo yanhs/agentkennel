@@ -42,6 +42,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "turnstile"))
 sys.path.insert(0, str(HERE))         # run with python3 -I: its own folder isn't on the path
 import guestenv  # noqa: E402
+import localnet  # noqa: E402  (AgentKennel's own folder: on the path via guestenv)
 from texts import t as _t  # noqa: E402
 import turnstile as ts  # noqa: E402
 import webchoice  # noqa: E402  (nginx or Caddy carries the guests' addresses)
@@ -640,7 +641,7 @@ class CaddyOps(RealOps):
                ctype: str = "", timeout: float = 60) -> bytes:
         req = urllib.request.Request(self.admin + path, data=body, method=method,
                                      headers={"Content-Type": ctype} if ctype else {})
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with localnet.urlopen(req, timeout=timeout) as resp:      # a socket on a server install
             return resp.read()
 
     def _loaded(self) -> str:

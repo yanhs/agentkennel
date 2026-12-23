@@ -51,10 +51,15 @@ file here". This is the likeliest way things go wrong.
 
 Someone else with a login there, or a website on it that was broken into and runs as its own user.
 
-- **Stops them:** file permissions, for your files.
-- **Doesn't:** the login page is in Caddy. Behind it the browser terminals (port 3031) and the
-  dashboard's API (3011) listen on `127.0.0.1` without a login of their own, so any program on the
-  server that can open a local connection can reach a shell as your user.
+- **Stops them:** file permissions, for your files and for the panel's own servers. The login page is in
+  Caddy; behind it the browser terminals, the dashboard's API, the task board and Caddy's own control
+  have no login, so with `install.sh` and `./start.sh` they listen on Unix sockets in `.sessions/run`, a
+  folder only your user can enter. Port 3011 answers one thing, a guest's one-time sign-in link.
+- **Doesn't:** a server set up by an earlier version keeps `127.0.0.1` ports, open to any program on the
+  server, until `install.sh` is run once more. So does a [setup by hand](manual-setup.md) with a proxy
+  that runs as another user, and an install in a folder whose path is very long or has a space in it.
+  The services keeper stays on port 9876: another account can see, stop and start your services
+  there. Root on the server, or a hole in the system, gets past file permissions.
 - **So:** give AgentKennel a server of its own, with no other people's accounts and no public sites
   that run as other users. The Docker sandbox publishes only the page with the login.
 

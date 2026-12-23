@@ -62,7 +62,8 @@ every agent alive, `ttyd` shows a tmux session in the browser, and Claude Code r
   after a crash with a growing pause, keeps its log, and stops it with its child processes
   when the file is removed (at most 10 services). A small API on `127.0.0.1:9876`.
 - **`status_server.py`** — the login gate, the library/status/buffer/paste/services APIs,
-  the Server page's data and the Telegram setup page. One process; it listens on
+  the Server page's data and the Telegram setup page. One process; on a server
+  install it listens on Unix sockets in `.sessions/run` (`localnet.py`), otherwise on
   `127.0.0.1` ports 3011 (main API), 3014, 3045, 3046 (login) and 3047 (image paste, 📎 File uploads).
   The file is the entry point and the one namespace (`import status_server`); the code is in
   `backend/`, one module per concern: `terminals`, `telegram`, `library_api`, `restart_trash`,

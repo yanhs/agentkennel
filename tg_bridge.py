@@ -65,6 +65,7 @@ import uuid as _uuid
 import status_server as ss  # same dir: SESSIONS, strip_ansi, is_junk
 import services_keeper as sk  # noqa: E402
 import library              # topic registry (.sessions/library.json)
+import localnet             # the panel's API: a socket or a port
 import envcompat            # settings: AGENTKENNEL_*, then the old AGENTDECK_*
 import library_cli          # tmux socket choice, transcript path of a topic
 import convo_sync           # a terminal takes the number of its live conversation
@@ -1901,7 +1902,7 @@ async def cmd_list(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 def _agent_labels() -> dict:
     """aid -> project label, from the status server (saved or auto-detected)."""
     try:
-        with urllib.request.urlopen("http://127.0.0.1:3011/", timeout=3) as r:
+        with localnet.urlopen("http://127.0.0.1:3011/", timeout=3) as r:
             data = json.load(r)
         return {k: (v.get("project") or "") for k, v in data.items() if isinstance(v, dict)}
     except Exception:

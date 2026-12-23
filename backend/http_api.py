@@ -436,3 +436,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+
+class GuestEntryHandler(Handler):
+    """Port 3011 when the API itself is on a socket: only the guests' one-time sign-in link,
+    which a guest's own address sends here (guestctl.OWNER_PANEL_ENTRY). Its token is the login."""
+
+    def _only_entry(self):
+        if self.command == "GET" and self._route() == GUEST_ENTRY_ROUTE:
+            return self._guest_enter()
+        self.send_error(404)
+
+    do_GET = do_POST = do_HEAD = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = _only_entry

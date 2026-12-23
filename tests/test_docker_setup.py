@@ -57,6 +57,8 @@ def test_script_runs_exactly_one_ttyd_the_sessions_one(name):
     ttyd = lines[0]
     for flag in ("-W", "-a", "-O"):
         assert re.search(rf"(^|\s){flag}(\s|$)", ttyd), (flag, ttyd)
+    if '"${SESS[@]}"' in ttyd:                       # start.sh: a socket, or the port where one can't be
+        ttyd = ttyd.replace('"${SESS[@]}"', re.search(r"^SESS=\((.*)\)", code(SCRIPTS[name]), re.M)[1])
     assert re.search(r"-i\s+lo\b", ttyd), ttyd                    # localhost only
     assert re.search(r"-p\s+3031\b", ttyd), ttyd
     assert re.search(r"--base-path\s+/sess\b", ttyd), ttyd
@@ -104,6 +106,8 @@ def test_script_keeps_the_login_gate_and_persisted_secrets(name):
 def caddy_routes(path: Path) -> list[tuple[str, str, str, int]]:
     """[(directive, matcher, upstream, position)] for `handle[_path] <m> { reverse_proxy <u> }`."""
     src = code(path)
+    # a server install sets the variable to a socket (localnet.py); the default is the port
+    src = re.sub(r"\{\$AGENTKENNEL_UP_[A-Z]+:([^}]+)\}", r"\1", src)
     return [(m.group(1), m.group(2), m.group(3), m.start())
             for m in re.finditer(r"\b(handle_path|handle)\s+(\S+)\s*\{\s*reverse_proxy\s+(\S+)", src)]
 
@@ -136,7 +140,7 @@ def test_caddy_library_api_and_pages(name):
     for m in ("/login*", "/logout*", "/change-password*"):
         d, _, up, _ = route_for(p, m)
         assert d == "handle" and up == "127.0.0.1:3046", m
-    assert re.search(r"forward_auth\s+127\.0\.0\.1:3046\s*\{[^}]*uri\s+/check", code(p))
+    assert re.search(r"forward_auth\s+\S*127\.0\.0\.1:3046\}?\s*\{[^}]*uri\s+/check", code(p))
 
 
 @pytest.mark.parametrize("name", CADDYFILES)

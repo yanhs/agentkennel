@@ -100,5 +100,5 @@ def test_terminals_outlive_a_reload(caddyfile):
     text = (ROOT / caddyfile).read_text()
     block = text[text.index("handle /sess/* {"):]
     block = block[:block.index("\n\t\t}\n")]
-    assert "reverse_proxy 127.0.0.1:3031 {" in block
+    assert "127.0.0.1:3031" in block.splitlines()[1]
     assert "stream_close_delay 1h" in block

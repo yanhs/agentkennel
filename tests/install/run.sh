@@ -465,6 +465,14 @@ guards() { docker exec -u ubuntu "$NAME" bash -c 'grep -o guard_task_board.py ~/
 G1="$(guards)"
 expect "guard hooks installed into ~/.claude/settings.json" test "$G1" -ge 1
 
+say "another account on the same server"
+# 23.12.2026: the terminals and the API sat on 127.0.0.1 ports without a login; anyone with an
+# account on the machine could open a shell as the panel's user
+docker exec "$NAME" useradd -m mallory
+docker cp "$HERE/other_user.py" "$NAME:/tmp/other_user.py" >/dev/null; docker exec "$NAME" chmod 644 /tmp/other_user.py
+other_user() { docker exec -u mallory "$NAME" python3 /tmp/other_user.py /home/ubuntu/agentkennel; }
+expect "another account can't reach the terminals or the API past the login" other_user
+
 say "📎 File upload"
 # through the install's own proxy; the agents' user must be able to read what landed
 upload_ok() {

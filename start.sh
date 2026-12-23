@@ -61,6 +61,19 @@ pids=()
 cleanup() { echo; echo "[agentkennel] stopping…"; kill "${pids[@]}" 2>/dev/null || true; }
 trap cleanup EXIT INT TERM
 
+# the panel's own servers: sockets only this user can reach (localnet.py). A path that is too
+# long for a socket, or has a space in it, keeps the 127.0.0.1 ports.
+SESS=(-i lo -p 3031)
+RUN="$PWD/.sessions/run"
+if [ "${#RUN}" -le 90 ] && [[ "$RUN" != *[[:space:]]* ]]; then
+  mkdir -p "$RUN"; chmod 700 "$RUN"; rm -f "$RUN/sess.sock"
+  export AGENTKENNEL_RUN="$RUN" AGENTKENNEL_CADDY_ADMIN="unix/$RUN/caddy.sock"
+  for n in api live buffer login paste tasks sess; do
+    export "AGENTKENNEL_UP_$(printf %s "$n" | tr a-z A-Z)=unix/$RUN/$n.sock"
+  done
+  SESS=(-i "$RUN/sess.sock")
+fi
+
 echo "[agentkennel] backend: status_server.py"
 python3 status_server.py & pids+=($!)
 sleep 1
@@ -72,8 +85,8 @@ python3 tasks-dashboard/server.py & pids+=($!)
 
 # Session library: ONE ttyd for every topic (/sess/?arg=<8-hex id> or ?arg=shell ->
 # open-session.sh). -a passes ?arg= to the script; -O: websocket Origin must equal Host.
-echo "[agentkennel] sessions ttyd :3031 (/sess) -> open-session.sh"
-ttyd -W -a -O -i lo -p 3031 --base-path /sess bash "$PWD/open-session.sh" & pids+=($!)
+echo "[agentkennel] sessions ttyd (/sess) -> open-session.sh"
+ttyd -W -a -O "${SESS[@]}" --base-path /sess bash "$PWD/open-session.sh" & pids+=($!)
 
 # idle reaper: unloads topics nobody uses, once a minute
 echo "[agentkennel] idle reaper: idle_reaper.py once a minute"

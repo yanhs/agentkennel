@@ -130,6 +130,7 @@ OLD_CONF_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/agentdeck/install.env"
 MARKER=".agentkennel-managed"    # in a folder the installer cloned itself
 OLD_MARKER=".agentdeck-managed"  # compat: the same marker, written before v2.1.0
 TMUX_SUBDIR=".sessions/tmux"     # TMUX_TMPDIR of the agents: a tmux server of their own
+RUN_SUBDIR=".sessions/run"       # the panel's own servers: sockets only its user can reach (localnet.py)
 
 QUIET=0           # 1: these steps were printed already (see main: the run from the fetched code)
 say()  { [ "$QUIET" = 1 ] || printf '%s\n' "$*"; }
@@ -306,6 +307,15 @@ sd_env_both() {
   sd_env "AGENTDECK_$1" "$v"
 }
 
+# The sockets' folder, or nothing where a socket can't be: its path may have about 100
+# characters, and the Caddyfile can't take one with a space. Then: 127.0.0.1 ports, as before.
+run_dir() {
+  local r="$AGENTKENNEL_DIR/$RUN_SUBDIR"
+  [ "${#r}" -le 90 ] || return 0
+  case "$r" in *[[:space:]]*) return 0 ;; esac
+  printf '%s\n' "$r"
+}
+
 unit_service_common() {
   local d="$AGENTKENNEL_DIR" h="$AGENTKENNEL_HOME"
   printf 'User=%s\n' "$AGENTKENNEL_USER"
@@ -324,6 +334,7 @@ unit_service_common() {
   # the agents' tmux server gets a folder of its own: every tmux call of AgentKennel (and
   # of the agents) talks to it, and none touches your own tmux sessions
   sd_env TMUX_TMPDIR "$d/$TMUX_SUBDIR"
+  [ -z "$(run_dir)" ] || sd_env AGENTKENNEL_RUN "$(run_dir)"
   sd_env XDG_DATA_HOME "$h/.local/share"
   sd_env XDG_CONFIG_HOME "$h/.config"
   [ -n "${AGENTKENNEL_CLAUDE_BIN:-}" ] && sd_env CLAUDE_BIN "$AGENTKENNEL_CLAUDE_BIN"
@@ -396,7 +407,13 @@ After=network-online.target
 
 [Service]
 $(unit_service_common)
-ExecStart=/usr/local/bin/ttyd -W -a -O -i lo -p 3031 --base-path /sess /bin/bash $(sd_arg "$d/open-session.sh")
+$(r="$(run_dir)"; if [ -n "$r" ]; then
+  # a socket left by the run before would stop this one
+  printf 'ExecStartPre=/bin/rm -f %s\n' "$(sd_arg "$r/sess.sock")"
+  printf 'ExecStart=/usr/local/bin/ttyd -W -a -O -i %s --base-path /sess /bin/bash %s\n' "$(sd_arg "$r/sess.sock")" "$(sd_arg "$d/open-session.sh")"
+else
+  printf 'ExecStart=/usr/local/bin/ttyd -W -a -O -i lo -p 3031 --base-path /sess /bin/bash %s\n' "$(sd_arg "$d/open-session.sh")"
+fi)
 Restart=always
 RestartSec=2
 # the agents' tmux server lives in this unit too: restarting ttyd must not kill them
@@ -418,6 +435,10 @@ $(unit_service_common)
 $(sd_env AGENTKENNEL_CADDY_GLOBAL "$AGENTKENNEL_DIR/.sessions/caddy-global.caddy")
 # the guests' addresses (guests/webchoice.py): a block per name, written by guestctl
 $(sd_env AGENTKENNEL_CADDY_SITES "$AGENTKENNEL_DIR/.sessions/caddy-sites/*.caddy")
+$(r="$(run_dir)"; [ -z "$r" ] || {
+  for n in api live buffer login paste tasks sess; do sd_env "AGENTKENNEL_UP_$(printf %s "$n" | tr a-z A-Z)" "unix/$r/$n.sock"; done
+  sd_env AGENTKENNEL_CADDY_ADMIN "unix/$r/caddy.sock"
+})
 $(o="$(dotenv_old EMAIL)" && sd_env AGENTKENNEL_EMAIL "$o")
 # Let's Encrypt refuses an @example.* contact address (the Caddyfile default): drop it then
 ExecStartPre=/bin/sh -c 'case "\$\${AGENTKENNEL_EMAIL:-\$\${AGENTDECK_EMAIL:-}}" in ""|*@example.com|*@example.org|*@example.net) grep -v "^[[:space:]]*email " Caddyfile ;; *) cat Caddyfile ;; esac > .sessions/Caddyfile.run'
@@ -1042,6 +1063,8 @@ PY
   fi
   mkdir -p "$DIR/$TMUX_SUBDIR"
   chmod 700 "$DIR/$TMUX_SUBDIR"
+  mkdir -p "$DIR/$RUN_SUBDIR"
+  chmod 700 "$DIR/$RUN_SUBDIR"
   [ -n "$WORKDIR" ] || resolve_workdir
   if [ ! -d "$WORKDIR" ]; then   # yours; outside your home it takes sudo to make
     mkdir -p "$WORKDIR" 2>/dev/null \

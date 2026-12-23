@@ -16,7 +16,8 @@ import os
 import signal
 import subprocess
 import time
-import urllib.request
+
+import localnet
 
 DENY = {"claude-tg-bridge.service"}
 TERMINAL_PROCS = ("tmux", "claude")
@@ -168,7 +169,7 @@ def restart_cmd(command, run=None):
 
 
 def get_json(url):
-    with urllib.request.urlopen(url, timeout=5) as r:
+    with localnet.urlopen(url, timeout=5) as r:
         return json.loads(r.read(65536))
 
 
