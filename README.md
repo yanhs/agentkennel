@@ -244,7 +244,7 @@ AgentKennel puts a shell on the internet behind one password. Plainly:
   already has a lockout after wrong passwords, a one-time link for the first setup, and HTTPS.
 - **Wrong passwords lock the address out.** Five in 15 minutes lock that address out for
   15 minutes, then for 1, 6 and 24 hours if it goes on. Other addresses can still sign in, and a
-  restart of the dashboard forgets the locks. Change the password with
+  restart forgets the locks (`sudo systemctl restart agentkennel-status`). Change the password with
   **⋯ → Password**.
 - **Set the password right away.** A new install's HTTPS name (`<ip>.sslip.io` or your
   domain) shows up in public certificate logs within minutes, and scanners watch those logs.

@@ -476,7 +476,8 @@ class AuthHandler(BaseHTTPRequestHandler):
 
         user = (form.get("user", [""])[0]).strip()
         pw = form.get("pass", [""])[0]
-        key = client_key(self.client_address[0], self.headers.get("X-Forwarded-For", ""))
+        key = client_key(self.client_address[0], self.headers.get("X-Forwarded-For", ""),
+                         self.headers.get("CF-Connecting-IP", ""))
         left = LOGIN_GUARD.banned_for(key)
         if left:   # refused without checking: guessing gets nowhere during a ban
             return self._html(login_html(locked_minutes=(left + 59) // 60), 429)

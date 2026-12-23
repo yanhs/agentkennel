@@ -107,6 +107,17 @@ def test_no_or_bad_header_falls_back_to_the_peer():
     assert client_key("127.0.0.1", "garbage, ???") == "127.0.0.1"
 
 
+def test_behind_cloudflare_it_is_the_visitor_cloudflare_names():
+    assert client_key("127.0.0.1", "172.68.1.1", "93.184.216.34") == "93.184.216.34"
+    assert client_key("172.68.1.1", "", "2a01:4f8::1") == "2a01:4f8::1"
+
+
+def test_the_cloudflare_header_from_anyone_else_is_ignored():
+    # else a guesser would write a new address there for every attempt
+    assert client_key("127.0.0.1", "93.184.216.34", "1.2.3.4") == "93.184.216.34"
+    assert client_key("127.0.0.1", "172.68.1.1", "garbage") == "172.68.1.1"
+
+
 # ── the real login page ─────────────────────────────────────────────────────
 
 @pytest.fixture
@@ -127,12 +138,13 @@ def server(tmp_path, monkeypatch):
     sys.modules.pop("status_server", None)
 
 
-def _login(port, pw, visitor):
+def _login(port, pw, visitor, cf=None):
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
     body = f"pass={pw}"
     conn.request("POST", "/login", body, {
         "Content-Type": "application/x-www-form-urlencoded",
-        "Content-Length": str(len(body)), "X-Forwarded-For": visitor})
+        "Content-Length": str(len(body)), "X-Forwarded-For": visitor,
+        **({"CF-Connecting-IP": cf} if cf else {})})
     r = conn.getresponse()
     out = (r.status, r.getheader("Set-Cookie"), r.read().decode())
     conn.close()
@@ -174,3 +186,12 @@ def test_each_ban_in_a_row_is_longer_and_a_success_starts_over():
     assert ban() == 15
     now[0] += 25 * 3600
     assert ban() == 15                       # a day of quiet: a first ban again
+
+
+def test_a_guesser_behind_cloudflare_does_not_lock_out_the_owner_on_the_same_edge(server):
+    edge = "172.68.1.1"
+    for _ in range(5):
+        _login(server, "wrong", edge, cf="93.184.216.34")
+    assert _login(server, "right-password-1", edge, cf="93.184.216.34")[0] == 429
+    status, cookie, _ = _login(server, "right-password-1", edge, cf="151.101.1.1")
+    assert status == 302 and cookie

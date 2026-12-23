@@ -18,6 +18,16 @@ REMEMBER = 24 * 3600       # this long after a ban ended, the next one is a firs
 MAX_KEYS = 10_000          # memory bound against a flood of addresses
 
 
+# Cloudflare's own addresses (cloudflare.com/ips). A dashboard behind it sees one of these for
+# everybody: without a look at the visitor's own address, one guesser would lock out the owner.
+CLOUDFLARE = [ipaddress.ip_network(n) for n in (
+    "103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 104.16.0.0/13 104.24.0.0/14 "
+    "108.162.192.0/18 131.0.72.0/22 141.101.64.0/18 162.158.0.0/15 172.64.0.0/13 "
+    "173.245.48.0/20 188.114.96.0/20 190.93.240.0/20 197.234.240.0/22 198.41.128.0/17 "
+    "2400:cb00::/32 2405:8100::/32 2405:b500::/32 2606:4700::/32 2803:f800::/32 "
+    "2a06:98c0::/29 2c0f:f248::/32").split()]
+
+
 def _ip(text):
     try:
         return ipaddress.ip_address(text.strip())
@@ -29,7 +39,17 @@ def _internal(ip):
     return ip.is_private or ip.is_loopback or ip.is_link_local
 
 
-def client_key(peer, forwarded_for):
+def client_key(peer, forwarded_for, cf_connecting_ip=""):
+    """Whose attempt it is: _last_hop(), and when that is Cloudflare, the visitor it names in
+    CF-Connecting-IP (from anyone else that header is just a claim, and is ignored)."""
+    hop = _last_hop(peer, forwarded_for)
+    ip, named = _ip(hop or ""), _ip(cf_connecting_ip or "")
+    if ip is not None and named is not None and any(ip in net for net in CLOUDFLARE):
+        return str(named)
+    return hop
+
+
+def _last_hop(peer, forwarded_for):
     """The visitor's address. A public TCP peer IS the visitor (its own X-Forwarded-For could
     say anything). Behind our own proxy (loopback/private peer) the proxy appended the
     visitor to X-Forwarded-For: take it from the right, skipping internal hops (a sandbox's
