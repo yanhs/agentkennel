@@ -48,6 +48,14 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+if __name__ == "__main__" and "--dry-run" not in sys.argv:
+    # First, before anything of this version can fail: an update stopped half way (a reboot) is
+    # finished or taken back. This job runs even when the new panel doesn't start.
+    try:
+        from updater import recover
+        recover.main()
+    except Exception as e:
+        print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} update recovery: {type(e).__name__}: {e}", flush=True)
 import library  # noqa: E402  (hold markers)
 import envcompat  # noqa: E402  (AGENTKENNEL_*, then the old AGENTDECK_*)
 import convo_sync  # noqa: E402  (a terminal follows its conversation's number)

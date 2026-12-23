@@ -18,6 +18,7 @@ import time
 import envcompat
 import localnet
 from updater import install as upd_install
+from updater import recover as upd_recover
 from updater import release as upd_release
 from updater import services as upd_services
 from updater import setup_steps as upd_setup
@@ -76,22 +77,14 @@ def upd_check(by_hand=False):
     return new
 
 
-def _alive(pid):
-    try:
-        os.kill(int(pid), 0)
-        return True
-    except (OSError, ValueError, TypeError):
-        return False
-
-
 def upd_job():
     """The update running now, None when there is none (a finished one is in last.json)."""
     job = upd_files.read(upd_path(upd_files.JOB), None)
     if not isinstance(job, dict) or job.get("state") not in ("starting", "running"):
         return None
-    if time.time() - (job.get("started") or 0) > LOST_AFTER and not _alive(job.get("pid")):
+    if time.time() - (job.get("started") or 0) > LOST_AFTER and not upd_recover.at_work(upd_dir()):
         job = {**job, "state": "lost",
-               "error": "the update process stopped without a result; see .sessions/update/update.log"}
+               "error": "The update was interrupted. It is finished or taken back by itself within a few minutes."}
     return job
 
 

@@ -59,6 +59,15 @@ class Job:
                   "pid": os.getpid(), **fields}
         self.save()
 
+    @classmethod
+    def again(cls, udir, d):
+        """A stopped update's job, taken up by recover.py."""
+        job = cls.__new__(cls)
+        job.path, job.d = Path(udir) / state.JOB, d
+        d.update(state="running", pid=os.getpid())
+        job.save()
+        return job
+
     def save(self):
         state.write(self.path, self.d)
 
@@ -149,7 +158,7 @@ def update(install_dir, tag, auto=False, panel_pid=None, repo=None, home=None, d
     frm, to = installed_version(install_dir), versions.plain(tag)
     job = Job(udir, id=f"{int(time.time())}", to=to, tag=tag, auto=auto, **{"from": frm})
     ctx = {"moved": False, "restarted": False, "backup": None, "old": None, "branch": None}
-    plan = plan_for(panel_pid)
+    plan = job.d["plan"] = plan_for(panel_pid)        # recover.py restarts the same services
     try:
         _forward(job, ctx, dp, install_dir, tag, repo, home, plan, frm, to)
         job.d["state"] = "done"
@@ -165,12 +174,26 @@ def update(install_dir, tag, auto=False, panel_pid=None, repo=None, home=None, d
             _rollback(job, ctx, dp, install_dir, home, plan, frm)
         else:
             job.d["state"] = "refused"
+    finish(job, install_dir, udir, dp)
+    lock.close()
+    return job.d
+
+
+def finish(job, install_dir, udir, dp):
+    """The result where the panel reads it, and to Telegram."""
     job.d["finished"] = time.time()
     job.d["telegram"] = _tell(job.d, install_dir, dp)
     job.save()
     state.write(udir / state.LAST, {**job.d, "seen": False})
-    lock.close()
     return job.d
+
+
+def health_url():
+    return _env("UPDATE_HEALTH_URL", HEALTH_URL)
+
+
+def health_timeout():
+    return int(_env("UPDATE_HEALTH_TIMEOUT", "90"))
 
 
 def _forward(job, ctx, dp, install_dir, tag, repo, home, plan, frm, to):
@@ -226,8 +249,7 @@ def _forward(job, ctx, dp, install_dir, tag, repo, home, plan, frm, to):
         raise Failed(how)
 
     job.step("health check")
-    ok, why = dp["healthy"](_env("UPDATE_HEALTH_URL", HEALTH_URL), to,
-                            timeout=int(_env("UPDATE_HEALTH_TIMEOUT", "90")))
+    ok, why = dp["healthy"](health_url(), to, timeout=health_timeout())
     job.done("health check", ok, why)
     if not ok:
         raise Failed(why)
@@ -246,8 +268,7 @@ def _rollback(job, ctx, dp, install_dir, home, plan, frm):
     if not errors and ctx["restarted"]:
         ok, how = dp["restart"](plan)
         if ok:
-            ok, how = dp["healthy"](_env("UPDATE_HEALTH_URL", HEALTH_URL), frm,
-                                    timeout=int(_env("UPDATE_HEALTH_TIMEOUT", "90")))
+            ok, how = dp["healthy"](health_url(), frm, timeout=health_timeout())
         if not ok:
             errors.append(how)
     job.done("rollback", not errors, "; ".join(errors) or f"back at v{frm}")
