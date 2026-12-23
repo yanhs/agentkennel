@@ -47,6 +47,7 @@ sys.path.insert(0, str(HERE / "turnstile"))
 import guestenv  # noqa: E402
 import disk as guest_disk  # noqa: E402  (a guest's own fixed-size disk)
 import envcompat  # noqa: E402  (on the path via guestenv: AGENTKENNEL_*, then AGENTDECK_*)
+import powers  # noqa: E402
 import texts  # noqa: E402
 from texts import t as _t  # noqa: E402
 import turnstile as ts  # noqa: E402
@@ -393,7 +394,8 @@ def host_public_ips() -> str:
 
 def container_args(name: str, port: int, secret: str, password: str, image: str,
                    public_key: str, memory: str = "4g", cpus: str = "2",
-                   pids: int = 4096, ip: str = "", public_ips=None, disk: bool = False) -> list:
+                   pids: int = 4096, ip: str = "", public_ips=None, disk: bool = False,
+                   short_caps: bool = False) -> list:
     if not ts.NAME_RE.match(name):
         raise ValueError(f"bad guest name {name!r}")
     argv = [
@@ -401,6 +403,7 @@ def container_args(name: str, port: int, secret: str, password: str, image: str,
         "--network", "sbx", "--restart", "unless-stopped", "--init",
         "--memory", memory, "--memory-swap", memory, "--cpus", cpus,
         "--pids-limit", str(pids), "--security-opt", "no-new-privileges:true",
+        *powers.docker_args(short_caps),
         "-p", f"127.0.0.1:{port}:8765",
     ]
     if ip:  # fixed address: published sites point here (sitegate)
@@ -608,11 +611,12 @@ def cmd_add(a) -> int:
     _public_folder(public_key)
     ip = next_ip({v.get("ip") for v in reg.values()})
     disk_gb = int(getattr(a, "disk_gb", 0) or 0)
+    short = (getattr(a, "powers", None) or "short") == "short"
     try:
         if disk_gb:   # a disk of its own (30.10.2026): the folders can't outgrow it
             guest_disk.create(a.name, Path(PUBLIC_ROOT) / public_key, gb=disk_gb)
         _docker(*container_args(a.name, port, secret, password, a.image, public_key,
-                                ip=ip, disk=bool(disk_gb))[1:])
+                                ip=ip, disk=bool(disk_gb), short_caps=short)[1:])
         _wait_running(a.name)
         # entrypoint symlinks /root/.claude.json into the volume; give it a moment
         time.sleep(3)
@@ -630,7 +634,7 @@ def cmd_add(a) -> int:
         if failed:
             print(f"warning: {a.name}'s terminals are not locked to Claude: {failed}")
     reg[a.name] = {"port": port, "telegram_id": a.tg, "image": a.image,
-                   "public_key": public_key, "ip": ip,
+                   "public_key": public_key, "ip": ip, "short_caps": short,
                    "created": time.strftime("%Y-%m-%d %H:%M:%S")}
     if disk_gb:
         reg[a.name]["disk_gb"] = disk_gb
@@ -688,16 +692,17 @@ def cmd_recreate(a) -> int:
     image = a.image or info.get("image") or default_image()
     ip = info.get("ip") or next_ip({v.get("ip") for n, v in reg.items() if n != a.name})
     use_disk = disk_ready(a.name, info)          # before anything is removed
+    short = powers.wanted(info, getattr(a, "powers", None))
     _docker("rm", "-f", f"sbx-{a.name}")
     _docker(*container_args(a.name, info["port"], secret, password, image, public_key,
-                            ip=ip, disk=use_disk)[1:])
+                            ip=ip, disk=use_disk, short_caps=short)[1:])
     _wait_running(a.name)
     time.sleep(3)
     subprocess.run(seed_argv(a.name, secret, info["telegram_id"], public_key), check=True,
                    capture_output=True)
     _docker("restart", f"sbx-{a.name}")
     _wait_running(a.name)
-    info.update(public_key=public_key, image=image, ip=ip)
+    info.update(public_key=public_key, image=image, ip=ip, short_caps=short)
     _save_registry(reg)               # first: the new container is what runs now
     refresh_web(a.name, info["port"])
     try:                              # a new container: the old one's lock went with it
@@ -1409,6 +1414,7 @@ def main(argv=None) -> int:
     add.add_argument("--limit", type=int, default=None,
                      help="tokens per week (default: from `defaults`)")
     add.add_argument("--image", default=None)
+    add.add_argument("--powers", choices=powers.CHOICES, default="short", help=powers.HELP)
     add.add_argument("--disk-gb", type=int, default=guest_disk.DEFAULT_GB,
                      help="the guest's own disk in GB (0: Docker volumes, no cap)")
     sub.add_parser("list").add_argument("--json", action="store_true")
@@ -1434,6 +1440,7 @@ def main(argv=None) -> int:
     rec = sub.add_parser("recreate")
     rec.add_argument("name")
     rec.add_argument("--image")
+    rec.add_argument("--powers", choices=powers.CHOICES, help=powers.HELP + "; default: as it is now")
     rec.add_argument("--force", action="store_true")
     mv = sub.add_parser("disk-move")
     mv.add_argument("name")

@@ -1500,3 +1500,15 @@ def test_the_report_counts_rules_active_with_web_on(monkeypatch, tmp_path):
     monkeypatch.setattr(gc, "web_exists", lambda name: True)
     [row] = gc.guests_report()
     assert row["web"] is True and row["rules_active"] is True
+
+
+def test_a_new_guest_gets_the_short_list_of_powers(data, monkeypatch):
+    """docs/guests-off-root.md, step 1: by default, remembered; --powers docker for one guest."""
+    fake_add_env(data, monkeypatch)
+    made = []
+    monkeypatch.setattr(gc, "container_args", lambda *a, **k: made.append(k) or ["docker", "run"])
+    gc.cmd_add(add_args())
+    gc.cmd_add(add_args(name="sshbox", tg=778, powers="docker"))
+    assert [k["short_caps"] for k in made] == [True, False]
+    reg = gc._registry()
+    assert (reg["newbie"]["short_caps"], reg["sshbox"]["short_caps"]) == (True, False)
