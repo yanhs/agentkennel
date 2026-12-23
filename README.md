@@ -41,6 +41,8 @@ any browser tab or phone. Close the tab and they keep working. Open source, by
 
 - An Ubuntu 22.04 / 24.04 or Debian 12 VPS with systemd (anything else: the Docker sandbox below).
   Both install paths are tested from scratch in clean Ubuntu 24.04 and 22.04 containers.
+- Memory: 2 GB for one or two agents at a time, 4 GB or more to be comfortable. Each loaded
+  terminal is a Claude Code process of 250–400 MB (measured on our server), plus what the agent runs.
 - A user with sudo. Only root? The installer offers to create one (`deck`); then `su - deck`
   and run the command again.
 - Ports 80 and 443 (and 8765, for the fallback link) open in your **provider's** firewall /
@@ -57,7 +59,9 @@ curl -fsSL https://raw.githubusercontent.com/yanhs/agentkennel/master/install.sh
 ```
 
 The command saves `install.sh` first, so you can read it before running it, and a failed
-download stops loudly instead of silently doing nothing. Installing as root on purpose:
+download stops loudly instead of silently doing nothing. It installs the latest release
+(`bash install.sh --master`: the newest code instead) and, from the release after v2.9.0, stops
+if ttyd or Caddy doesn't match the checksum written in this repository. Installing as root on purpose:
 `AGENTKENNEL_ALLOW_ROOT=1` (the agents then run as root).
 
 Or keep the agents inside a container:
@@ -144,7 +148,8 @@ web runs in Anthropic's cloud.)
 - **Guests.** Other people in sandboxes of their own: whose Claude, a **Web** switch and
   **Rules** for each, on the Server page ([more](#-guests-other-people-on-your-server)).
 - **Agents know where they run.** Their `~/.claude/CLAUDE.md` says the dashboard and
-  Telegram are two windows into the same terminals. A CLAUDE.md of yours is never touched.
+  Telegram are two windows into the same terminals
+  ([what is written there](#what-is-written-into-your-claudemd)).
 - **Works on a phone.** Swipe to scroll, press and hold to select; a key bar has Ctrl+C,
   Tab, the arrows and Enter.
 - **Dark and light theme**, in the **⋯** menu. Terminals stay dark.
@@ -251,18 +256,20 @@ Upgrading from AgentDeck: run the installer again; it moves the services to the 
 
 ## 🔐 Security model
 
-AgentKennel puts a shell on the internet behind one password. Plainly:
+AgentKennel puts a shell on the internet behind one password. Who could attack it, what stops
+them and what doesn't, on one page: [threat model](docs/threat-model.md). Found a hole? Report it
+privately: [SECURITY.md](SECURITY.md). Plainly:
 
 - **The dashboard password is your server's sudo.** Whoever signs in gets every terminal,
   and the agents run Claude Code with `--dangerously-skip-permissions`, as your user, with
   your sudo (in the Docker sandbox: root inside the container). If you can, let only a VPN
   such as Tailscale, or your own addresses in the provider's firewall, reach the dashboard.
-  The password guards a shell with your user's sudo, so pick a long passphrase. The login
-  already has a lockout after wrong passwords, a one-time link for the first setup, and HTTPS.
+  The shortest password accepted is 6 characters, which is little for a shell with your sudo:
+  pick a long passphrase. There is no second factor. The login has a lockout after wrong passwords, a one-time link for the first setup, and HTTPS.
 - **Wrong passwords lock the address out.** Five in an hour lock that address out for
   15 minutes, then for an hour each time if it goes on. Other addresses can still sign in, and a
   restart forgets the locks (`sudo systemctl restart agentkennel-status`). Change the password with
-  **⋯ → Password**.
+  **⋯ → Password**; from the release after v2.9.0 that also signs every other browser out.
 - **Set the password right away.** A new install's HTTPS name (`<ip>.sslip.io` or your
   domain) shows up in public certificate logs within minutes, and scanners watch those logs.
   Only the one-time setup link can set the password. It works once, for 24 hours; run the
@@ -284,23 +291,23 @@ An agent with a shell can do in a second what takes a day to undo: push a key to
 repo, close every terminal with one careless `pkill`, mail a client. AgentKennel tells its
 agents the rules, and holds the worst of them in code.
 
-**The rules** live in the `~/.claude/CLAUDE.md` AgentKennel writes for its agents (blocks
-marked `<!-- agentkennel-safety -->`, `<!-- agentkennel-tdd -->`, `<!-- agentkennel-dev-first -->`,
-`<!-- agentkennel-links -->`;
-delete a block and keep its mark line to opt out):
+### What is written into your CLAUDE.md
 
-- No secrets or personal data (keys, tokens, passwords, IPs, phone numbers, user ids) in a
-  commit, a public file or a link. Files are added by name; tests use made-up values.
-- Signals only to processes the agent started — never `pkill -f` or `killall` by name.
-- Ask first before deleting what it didn't create, force-pushing, dropping data or sending
-  anything to people. A yes covers that one action only.
-- A job that runs later (a timer, cron) reports its result, success and failure alike.
-- Tests where they catch bugs: a bug fix starts with a test that reproduces it, and money,
-  sign-in, outgoing mail, the database and core flows are tested first; the look is guarded by
-  shared checks over the whole site, not by tests that remember the menu order or wording.
-- Dev first, checks after: an asked-for change is on dev in a minute or two; the affected tests
-  run after it, the full set only before live.
-- Nothing is glued to a link (a space after it, no brackets), so chat apps don't break it.
+If there is no `~/.claude/CLAUDE.md`, AgentKennel writes one with these blocks and nothing else:
+
+- **Put multi-step work on the task board**: how an agent uses the board.
+- **Do not stop in the middle of a task**: leave a timer or a background job, or close the task.
+- **Where you run: an AgentKennel terminal**: closing the browser or Telegram stops nothing.
+- **Safety: what never happens without the person**: no secrets or personal data in a commit, a
+  public file or a link; signals only to processes the agent started; ask before deleting what it
+  didn't create, force-pushing, dropping data or sending anything to people; no printing of
+  secrets; a job that runs later reports how it went.
+- **Programs that must keep running: make them services**: where to put a server or a bot.
+
+If you already have a CLAUDE.md, only the last block is added at its end; the rest of the file
+stays as it is. To remove a block, delete its text and keep its `<!-- agentkennel-… -->` line, so
+an update doesn't bring it back; the first two have no such line and are not added again. The full
+text: [`hooks/claude_md.py`](hooks/claude_md.py).
 
 **The guards** are Claude Code hooks that run before every shell command. Each blocks with
 a message saying what it found and what to do instead, has a visible one-time override,
@@ -326,6 +333,9 @@ keep agents on the task board; all of them are on by default and off with
 Create a bot with [@BotFather](https://t.me/BotFather), find your numeric user id (for
 example with [@userinfobot](https://t.me/userinfobot)), then in the dashboard open
 **⋯ → Telegram**, paste both and press **Save & start**. The bot answers only you.
+
+**The bot is full shell access to your server**, and your Telegram account is its only key: turn on
+that account's Two-Step Verification (Telegram: Settings → Privacy and Security) before you connect it.
 
 `/use` shows your terminals and the Claude allowance, with buttons to pick a terminal,
 start a new one, bring one back from the archive, compact or restart; `/services` lists
@@ -488,13 +498,13 @@ user namespaces (`unshare --user`); where they are off, `-n` stops with a messag
 serial run still works.
 The installer has its own end-to-end test, `tests/install/run.sh ubuntu-24.04` (also
 `ubuntu-22.04`, `debian-12`, `fedora-40` for the refusal): it boots a fresh systemd
-container, installs the `curl | bash` way, logs in, opens a terminal, reboots, re-runs and
+container, installs the piped way (`bash < install.sh`), logs in, opens a terminal, reboots, re-runs and
 uninstalls. GitHub runs it on every push, plus `./install.sh --yes` on real Ubuntu VMs.
 
 ## 🤝 Contributing
 
 Issues and PRs are welcome. Plain Python and Bash, no build step: clone, run `pytest`, go.
-Before your first PR, read [CONTRIBUTING.md](CONTRIBUTING.md): it says how contributions are licensed.
+One person maintains AgentKennel. Before your first PR, read [CONTRIBUTING.md](CONTRIBUTING.md): it says how contributions are licensed.
 
 ## 📄 License
 
