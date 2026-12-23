@@ -1,7 +1,8 @@
 # Guests off root: design note
 
 Status 23.12.2026: step 1 is built, for new sandboxes only (`guests/powers.py`,
-`guests/tests/test_sandbox_powers.py`). Steps 2 and 3 are proposals.
+`guests/tests/test_sandbox_powers.py`). Step 2 was tried on a test machine and holds; it is not built.
+Step 3 is a proposal.
 
 ## In short
 
@@ -78,7 +79,64 @@ whoever gets out is a user without rights. Three ways:
 
 I would try the second on a test machine first. Work: one place in the code that says which Docker
 the guests live in; the files on each guest's disk change owner (a shift of the numbers, after a
-copy); the shared-files folder must stay readable for the web server. None of this is tried yet.
+copy); the shared-files folder must stay readable for the web server.
+
+### Step 2, tried (23.12.2026)
+
+On a virtual machine (Ubuntu 22.04, kernel 5.15, Docker 29.10): a guest made with `guestctl add` and Docker's own
+14 powers, filled with packages from `apt`, `npm -g` and `pip`, a program built by hand in `/usr/local/bin`, PostgreSQL
+with two rows and a site that reads them, both kept running by the keeper, and files with odd owners and modes. It was
+moved **whole**: `docker commit`, `docker save | docker load` into the second Docker, then the owners on its disk shifted.
+
+**What does not carry over**
+
+- What is running: processes and open terminals end, and services start again. (Not tried with a terminal open.)
+- The guest's address in the sandbox network, 172.31.250.x → 172.31.251.x. Whatever has the old one written down (a
+  published site's web config) must be written again.
+- `/etc/hosts`, `/etc/hostname`, `/etc/resolv.conf` and the container's log: Docker makes them anew.
+- Files owned by a user number the range doesn't hold. With 1,000,000 numbers per service 70000 works and 2000000 is
+  refused; Docker's usual 65,536 would refuse 70000 as well.
+- Nothing new is gained for later: what is installed after the move is lost at the next `recreate`, as today, unless
+  a snapshot is taken first. The AgentKennel inside stays at the snapshot's version.
+
+**What holds**
+
+| Check | Result |
+|---|---|
+| Package lists (256 apt, 7 npm, 19 pip), the hand-built program, the rows, both services | the same; services came up by themselves |
+| The system's files: 25,563 before | the same content, owners, modes, times and links; only the files Docker makes itself differ (10) |
+| The disk's files: 50, with setuid, ACL, hard links, a sparse file, a pipe | all the same |
+| Inside | still root; `apt install` works |
+| Outside | user 1000000 and up; PostgreSQL's user is 1000102; none is 0 |
+| Rules lock, memory and process limits, `no-new-privileges` | back |
+| Shared files | the web server reads them |
+| Firewall | the Claude gate answers and knows the guest's pass; internet open; ssh, web server, other containers and other guests closed |
+| Reboot of the machine | everything back by itself, the same data |
+| The way back (old container, copy of the disk) | seconds; the same data |
+| Down time | 26 s with 0.6 GB of programs; 3 GB more took 41 s longer to pass over |
+| Space | twice the programs, plus the base image once, plus a copy of the disk's files; at the peak about one image more |
+
+**Traps, each met in the trial**
+
+- `"bridge": "none"` in the second Docker **deletes `docker0`**, and every container of the first Docker on it goes
+  dark. The second one needs a bridge of its own (`ip link add`, before it starts).
+- It must not write firewall rules (`"iptables": false`), so ours must do its part: address translation, forwarding,
+  guests apart from each other. Guests are kept apart only while `net.bridge.bridge-nf-call-iptables` is 1; at 0 one
+  guest reached another. The rules go in **before** the second Docker starts, after `sbx-firewall.service`.
+- The snapshot holds the guest's pass and dashboard password in its environment: it must never leave the server.
+
+**What our programs need**
+
+- `guestctl`, `invites`, `dashpass`, `disk`: they work unchanged with `DOCKER_HOST` set to the second service. With
+  guests in both, each guest's entry must say where it lives.
+- `guestctl add` in the second service: fails today (addresses are handed out from 172.31.250.x only), and a new disk's
+  folders must belong to the shifted root.
+- The dashboard's Server page: sees the first Docker only; the moved guest shows as stopped.
+- The firewall script: the second bridge. The gates need no change.
+- New: the move itself, which must refuse a user number outside the range before it stops anybody.
+
+Not tried: a guest at work with Claude signed in, a published site, the Telegram bridge, Chromium, Tailscale, a guest
+with the short list of powers, a server with `ufw` on.
 
 ## Step 3: an ordinary user for the agent
 
@@ -108,6 +166,6 @@ Nothing changes for them by itself: `recreate` keeps the powers a guest has. Bef
 | Step | Size (a guess) | Gate |
 |---|---|---|
 | 1 | hours | this note read; a test guest on the real image with Claude signed in |
-| 2 | days | works on a test machine; firewall and disk checks repeated; the way back tried |
+| 2 | days | tried on a test machine (above); next: built into `guestctl` with tests, and a throwaway guest on the real server for a week |
 | existing guests | an hour each | a week without trouble on the test guest; the person agrees |
 | 3 | a week or more | decided separately |
