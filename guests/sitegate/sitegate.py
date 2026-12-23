@@ -667,6 +667,10 @@ class CaddyOps(RealOps):
             return
         try:
             text = self.caddyfile.read_text()
+        except PermissionError:
+            self._put_back()
+            raise RuntimeError(f"caddy: this user may not read {os.path.realpath(self.caddyfile)}: "
+                               "allow it for the file and its folder")
         except OSError:
             self._put_back()
             raise RuntimeError(f"caddy: no {self.caddyfile} (the Caddyfile.run "

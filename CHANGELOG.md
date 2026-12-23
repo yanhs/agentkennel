@@ -2,6 +2,15 @@
 
 All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 
+## v2.12.2 — Guests: a failed move never leaves two sandboxes on one disk
+
+- **A `docker-move` that fails while the second Docker does not answer** no longer starts the old sandbox. The new one
+  could have come back later on the same disk and damaged it. The guest now stays off until
+  `guestctl docker-move <name> --recover` has seen the other one stopped. Only moves of guests into the second Docker
+  were affected, in 2.12.0 and 2.12.1.
+- **A guest's site that can't be published** because the web server's configuration may not be read is now told so in
+  plain words.
+
 ## v2.12.1 — Guests: a build step without a network, a firewall without a gap, and a move that can be recovered
 
 - **`guestctl recreate --image` no longer gives a guest's programs a way around the sandbox firewall.** In 2.12.0 that

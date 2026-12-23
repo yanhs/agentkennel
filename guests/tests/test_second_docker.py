@@ -356,6 +356,36 @@ def test_recover_never_leaves_two_sandboxes_on_one_disk(server, monkeypatch, why
     assert not d.has("start") and not server.shifted and entry()["moving"]
 
 
+@pytest.mark.parametrize("why", ["down", "deaf", "runs on", "comes back at boot", "keeps its name"])
+@pytest.mark.parametrize("late", [False, True])
+def test_a_failed_move_starts_the_first_box_only_when_the_other_is_seen_off(server, monkeypatch, why, late):
+    """The second Docker stops answering after the box is made: before its dashboard answers, or after the
+    registry has the move already. Two boxes on one disk, the second coming back later, would ruin it."""
+    d = server.docker
+
+    def breaks(*_):
+        server.up = why != "down"
+        d.fail = {"deaf": [">"], "keeps its name": [">rename"]}.get(why, [])
+        d.after_stop = {"runs on": "true no", "comes back at boot": "false unless-stopped"}.get(why, "false no")
+        if late:
+            raise RuntimeError("the site gate does not answer")
+        return False
+    monkeypatch.setattr(move, "resite" if late else "answers", breaks)
+    with pytest.raises(SystemExit):
+        go()
+    assert not d.has("start") and not d.has("update --restart unless-stopped")
+    assert server.shifted == [where.SHIFT]                         # the owners stay as the box there needs them
+    e = entry()
+    assert e["moving"] == {"image": "ak-guest:1", "ip": "172.31.250.11", "ran": True, "there": True}
+    # the second Docker is well again: --recover finishes it
+    server.up, d.fail, d.after_stop = True, [], "false no"
+    monkeypatch.setattr(move, "resite", lambda gc_, name, ip: server.sites.append(ip))
+    monkeypatch.setattr(move, "answers", lambda port: True)
+    assert go(recover=True) == 0
+    assert d.has("start sbx-anna") and sum(server.shifted) == 0
+    assert "moving" not in entry() and "docker" not in entry() and entry()["ip"] == "172.31.250.11"
+
+
 def test_recover_needs_no_second_docker_when_nothing_was_made_there(server):
     server.reg["anna"]["moving"] = {"image": "ak-guest:1", "ip": "172.31.250.11", "ran": True}
     gc._save_registry(server.reg)
