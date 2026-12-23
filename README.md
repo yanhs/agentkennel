@@ -96,8 +96,7 @@ docker compose up -d --wait && docker compose logs agentkennel | grep setup
 > away; `AGENTKENNEL_PERMISSIONS=ask` in
 > `.env` makes them ask ([Configuration](docs/configuration.md)).
 > You then answer in the terminal, or in Telegram with a button under the command itself; the answer
-> "switch to auto mode" ends the questions in that terminal. (The buttons
-> for these questions are new: tested against the bridge, not yet in a live chat.) The task
+> "switch to auto mode" ends the questions in that terminal. The task
 > board can't answer these: it is for the questions agents ask in their own words.
 
 **Latest: v2.11.0** — on a server install, other accounts on the same machine can no longer reach your terminals; after updating, run `install.sh` once more to close them. [CHANGELOG](CHANGELOG.md)
