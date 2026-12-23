@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Render the first thing a stranger sees (README top, agentkennel.com's first screen): a short
-silent loop from STAGED data. One story, four captions:
+"""Render the first thing a stranger sees in the README: a short silent loop from STAGED data (it was
+agentkennel.com's first screen too, until make_request.py, built on this file, 23.12.2026). One story, four captions:
   1. several agents at work; one stops and asks you something;
   2. its question is on the board, under For you; you press a button;
   3. the answer is typed into that agent's terminal and it goes on;
@@ -49,6 +49,7 @@ i{flex:none;width:11px;height:11px;border-radius:50%;background:#818cf8;box-shad
 
 class Loop(md.Film):
     """A film whose caption has a band of its own on top: it covers nothing and is seen first."""
+    caret = "hide"                                      # "initial": the page's own text cursor is in the picture
 
     def __init__(self, workdir: Path, b, phone: bool):
         super().__init__(workdir)
@@ -61,9 +62,14 @@ class Loop(md.Film):
         self.page.evaluate("t => { document.querySelector('span').textContent = t; return document.fonts.ready; }", text)
         self.strip = self.page.screenshot()
 
+    def lens(self, pic):
+        """The part of the picture the camera sees: all of it."""
+        return pic
+
     def shot(self, pg, dur: float) -> None:
         from PIL import Image
-        top, pic = (Image.open(io.BytesIO(x)).convert("RGB") for x in (self.strip, pg.screenshot()))
+        top, pic = (Image.open(io.BytesIO(x)).convert("RGB") for x in (self.strip, pg.screenshot(caret=self.caret)))
+        pic = self.lens(pic)
         frame = Image.new("RGB", (pic.width, top.height + pic.height))
         frame.paste(top, (0, 0))
         frame.paste(pic, (0, top.height))
@@ -129,8 +135,8 @@ def tg_messages(asks: list[dict]) -> list[list[str]]:
 TG_CSS = md.TG_EXTRA_CSS + "code{font:13px 'JetBrains Mono',monospace;color:#b3402f}"
 
 
-def build(film, out: Path) -> None:
-    name, size, gif_w = (("loop-phone", (780, 1480), 640) if film.phone else ("loop", (SITE_W, SITE_H), GIF_W))
+def build(film, out: Path, name: str = "loop") -> None:
+    name, size, gif_w = ((name + "-phone", (780, 1480), 640) if film.phone else (name, (SITE_W, SITE_H), GIF_W))
     lst = film.dir / "frames.txt"
     lst.write_text("".join(f"file '{p.name}'\nduration {d:.4f}\n" for p, d in film.frames)
                    + f"file '{film.frames[-1][0].name}'\n")
