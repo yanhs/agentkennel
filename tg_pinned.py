@@ -96,8 +96,8 @@ class Pinned:
         return True, ""
 
     def final_answer(self, say, text: str) -> None:
-        """When the turn his message started ends, its answer — Claude's text — as one plain
-        message (owner 21.12: "only questions to me come here; the terminal is in the other
+        """When the turn his message started ends, its answer — Claude's text, in the look
+        it wrote it in — as one message (owner 21.12: "only questions to me come here; the terminal is in the other
         bot"): no live window, no tool lines. say: coroutine(text)."""
         path = self._sent[2] if self._sent else None
 
@@ -106,6 +106,10 @@ class Pinned:
             while time.monotonic() < give_up:
                 done, final = await asyncio.to_thread(final_of, path, text)
                 if done:
+                    if final and self.tb.tg_format.on(self.aid):   # as Claude wrote it
+                        for plain, markup in self.tb.tg_format.answer(final):
+                            await self.tb._send_view(say, plain, markup)
+                        return
                     for part in self.tb.chunk(final) if final else []:
                         await say(part)
                     return

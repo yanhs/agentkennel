@@ -72,8 +72,10 @@ that is gone says so and sends nothing. `tg_tell.py` exits 0 only when the messa
 delivered.
 
 **The look.** Your request, the answer, tool lines and their output look different (bold, code,
-a quote that folds when long). It is on by default; `[]` in `.sessions/tg_format_on.json` turns
-it off, a list of terminal codes keeps it for those only.
+a quote that folds when long). The answer keeps the look Claude wrote it in: bold, lists, code
+blocks, links; a table comes as preformatted text, since Telegram has no tables. An answer longer
+than the terminal's screen comes whole, in several messages if needed. The look is on by default;
+`[]` in `.sessions/tg_format_on.json` turns it off, a list of terminal codes keeps it for those only.
 
 **Only the picked terminal in the chat (optional).** If one of your terminals is a lead agent,
 put `TG_NOTICES_TO=<its code>` in AgentKennel's `.env`. Messages and `tracker.py ask --tg`

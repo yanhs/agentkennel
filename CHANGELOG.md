@@ -2,6 +2,11 @@
 
 All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 
+## Unreleased
+
+- **Telegram: the answer looks the way Claude wrote it**: bold, italics, `code`, code blocks, headings, lists, links. A table is preformatted text with its columns lined up. If Telegram refuses a message, the same words go out plain.
+- **Telegram: an answer longer than the terminal's screen comes whole.** Claude Code keeps nothing above the screen, so the start of a long answer was missing in the chat.
+
 ## v2.9.0 — Timers keep a terminal loaded; the panel says when the Claude key is refused; a calmer, stricter login
 
 - **A terminal with a pending timer stays loaded until it fires**, on every install and however far off the timer is. Before, only a hook did that, for 6 hours, and where the hook was missing the terminal was unloaded after 2 idle hours and the timer did not fire. The whole rule: docs/architecture.md, "When a terminal is unloaded".

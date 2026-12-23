@@ -354,3 +354,27 @@ def test_a_broken_registry_means_no_own_bot(tmp_path, monkeypatch):
     for bad in ["{", json.dumps({A: {"env_file": "/x", "token_var": "bad var"}}), "[]"]:
         reg.write_text(bad)
         assert tg_pins.token(A, str(reg)) == ""
+
+
+def test_the_final_comes_in_the_look_claude_wrote_it_in(world, monkeypatch, tmp_path):
+    from telegram.error import BadRequest
+    on = tmp_path / "on.json"
+    on.write_text('["*"]')
+    monkeypatch.setattr(tb.tg_format, "ON_FILE", str(on))
+    monkeypatch.setattr(tg_pinned, "final_of", lambda path, text: (True, "**Two:** `Shop` and Social."))
+    monkeypatch.setattr(tg_pinned, "FINAL_POLL", 0)
+    for refuse, want in ((False, ("<b>Two:</b> <code>Shop</code> and Social.", "HTML")),
+                         (True, ("Two: Shop and Social.", None))):
+        got = []
+
+        async def say(text, **k):
+            if refuse and k.get("parse_mode"):
+                raise BadRequest("Can't parse entities")
+            got.append((text, k.get("parse_mode")))
+
+        async def go():
+            p = tg_pinned.Pinned(A, OWNER, tb)
+            p.final_answer(say, "which terminals wait?")
+            await asyncio.gather(*list(p._tasks))
+        asyncio.run(go())
+        assert got == [want]

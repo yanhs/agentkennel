@@ -237,3 +237,33 @@ def test_a_continued_window_is_signed_and_fits(screen, android, on):
 
 def test_no_terminal_no_signature():
     assert tb._sign("") == "" == tb._sign(None)
+
+
+# ── the answer's own markdown (tests/test_tg_markdown.py has the conversion) ────────────
+
+def _say(monkeypatch, *texts):
+    recs = [{"uuid": str(i), "note": "", "text": t, "tools": "", "stop": None}
+            for i, t in enumerate(texts)]
+    monkeypatch.setattr(tb, "_records", lambda path, tail_bytes=None: recs)
+    monkeypatch.setattr(tb, "_screen_mirror", lambda pane, ut="": "Bash(ls)\n\nDone: all of it works now")
+
+
+def test_the_live_view_and_the_final_carry_the_answers_look(screen, monkeypatch):
+    screen.write_text('["*"]')
+    _say(monkeypatch, "**Done:** all of `it` works now")
+    m = Msg()
+    run(m)
+    for text, _, k in (m.calls[0], m.calls[-1]):
+        assert k["parse_mode"] == "HTML"
+        assert "<b>Done:</b> all of <code>it</code> works now" in text
+
+
+def test_refused_the_same_words_go_out_plain(screen, monkeypatch):
+    screen.write_text('["*"]')
+    _say(monkeypatch, "**Done:** all of `it` works now")
+    m = Msg()
+    m.refuse = True
+    run(m)
+    text, _, k = m.calls[-1]
+    assert not k.get("parse_mode")
+    assert "Done: all of it works now" in text and "<b>" not in text and "**" not in text

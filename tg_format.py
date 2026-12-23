@@ -2,7 +2,7 @@
 the tools it ran look different (owner 21.12.2026: "a command is one kind, an answer another").
 
 Telegram bots have no colours: the means are bold, italics, monospace, quotes and folded
-quotes. The answer stays plain text; a tool line is monospace under 🔧; its output is a quote,
+quotes. The answer looks as Claude wrote it (tg_markdown); a tool line is monospace under 🔧; its output is a quote,
 folded when long so the answer does not drown; what came in (a finished background job, a
 followed turn's heading) is 📥 italics; the spinner and timing lines are italics.
 
@@ -18,6 +18,8 @@ import html as _html
 import json
 import os
 import re
+
+import tg_markdown
 
 ON_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".sessions", "tg_format_on.json")
 
@@ -108,7 +110,19 @@ def _render(lines: list[tuple[str, str]]) -> str:
             out.append(f"<{tag}>" + _html.escape("\n".join(body), quote=False) + "</blockquote>")
             i = j
             continue
-        if kind == "status":
+        if kind in ("code", "quote"):               # lines in a row are one block
+            j = i
+            while j < len(lines) and lines[j][0] == kind:
+                j += 1
+            tag, show = (("pre", lambda l: _html.escape(l, quote=False)) if kind == "code"
+                         else ("blockquote", tg_markdown.html))
+            out.append(f"<{tag}>" + "\n".join(show(l) for _, l in lines[i:j]) + f"</{tag}>")
+            i = j
+            continue
+        if kind in ("md", "head"):
+            out.append(tg_markdown.html(line) if kind == "md"
+                       else f"<b>{_html.escape(tg_markdown.plain(line), quote=False)}</b>")
+        elif kind == "status":
             out.append(f"<i>{e}</i>")
         elif kind == "came":
             out.append(f"📥 <i>{e}</i>")
@@ -126,27 +140,41 @@ def visible_len(h: str) -> int:
     return len(_html.unescape(re.sub(r"<[^>]+>", "", h)))
 
 
-def fit(text: str, limit: int = 4096) -> str:
-    """The tail of `text` as markup that Telegram shows within `limit` characters."""
-    lines = kinds(text)
+def _lines(text: str, texts: list[str] | None) -> list[tuple[str, str]]:
+    return tg_markdown.weave(kinds(text), texts or [])
+
+
+def fit(text: str, limit: int = 4096, texts: list[str] | None = None) -> str:
+    """The tail of `text` as markup that Telegram shows within `limit` characters.
+    texts: what Claude wrote in it (markdown, from the transcript)."""
+    lines = _lines(text, texts)
     h = _render(lines)
     while visible_len(h) > limit and len(lines) > 1:
         drop = max(1, len(lines) // 20)
         lines = lines[drop:]
         h = _render(lines)
     if visible_len(h) > limit:                      # one enormous line
-        return _html.escape(text[-(limit - 10):], quote=False)
+        return _html.escape(tg_markdown.plain_line(*lines[0])[-(limit - 10):], quote=False)
     return h
 
 
-def parts(text: str, limit: int = 3900) -> list[tuple[str, str]]:
-    """Telegram-sized (plain, markup) pairs on line boundaries; a quote cut between two
-    parts closes in the first and opens again in the second."""
-    lines = kinds(text)
+def parts(text: str, limit: int = 3900, texts: list[str] | None = None) -> list[tuple[str, str]]:
+    """Telegram-sized (plain, markup) pairs on line boundaries; a quote or a code block cut
+    between two parts closes in the first and opens again in the second."""
+    return _split(_lines(text, texts), limit)
+
+
+def answer(md: str, limit: int = 3900) -> list[tuple[str, str]]:
+    """Claude's text alone (markdown), as (plain, markup) messages."""
+    return _split(tg_markdown.lines(md.strip()), limit)
+
+
+def _split(lines: list[tuple[str, str]], limit: int) -> list[tuple[str, str]]:
     res, cur, size = [], [], 0
     for kind, line in lines:
         while len(line) > limit - 10:               # a single very long line
-            head, line = line[:limit - 10], line[limit - 10:]
+            cut = line.rfind(" ", limit // 2, limit - 10) + 1 or limit - 10
+            head, line = line[:cut], line[cut:]
             if cur:
                 res.append(cur)
             res.append([(kind, head)])
@@ -159,4 +187,5 @@ def parts(text: str, limit: int = 3900) -> list[tuple[str, str]]:
         size += add
     if cur:
         res.append(cur)
-    return [("\n".join(l for _, l in p), _render(p)) for p in res] or [("", "")]
+    return [("\n".join(tg_markdown.plain_line(k, l) for k, l in p), _render(p))
+            for p in res if any(l.strip() for _, l in p)] or [("", "")]

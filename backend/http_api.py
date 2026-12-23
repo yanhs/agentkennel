@@ -349,14 +349,16 @@ class Handler(BaseHTTPRequestHandler):
     def _quota_claude(self):
         """POST /api/quota/claude: the guest's "Your Claude" dialog, passed to the
         turnstile with the pass. Only behind a turnstile; the body is never logged."""
+        unread = 0
         try:
-            src = Quota.source()
-            if src is None or src[0] != "guest":
-                raise LibError(404, "not found")
             try:
                 length = int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 raise LibError(400, "bad Content-Length")
+            unread = length
+            src = Quota.source()
+            if src is None or src[0] != "guest":
+                raise LibError(404, "not found")
             if length > QUOTA_CLAUDE_BODY_MAX:       # before a byte of it is read
                 self.close_connection = True
                 raise LibError(413, "body too large")
@@ -367,12 +369,15 @@ class Handler(BaseHTTPRequestHandler):
             if origin is not None and not lib_origin_ok(origin, self.headers):
                 raise LibError(403, "cross-origin request refused")
             raw = self.rfile.read(length) if length > 0 else b""
+            unread = 0
             job = CLAUDE_JOBS.start(src[1], src[2], raw, quota_claude_body(raw))
             del raw
             if job is None:
                 raise LibError(429, "too many checks at once; try again in a moment")
             self._lib_json(202, {"job": job})
         except LibError as e:
+            if 0 < unread <= QUOTA_CLAUDE_BODY_MAX:  # closing with a body unread resets the
+                self.rfile.read(unread)              # connection, and the answer may be lost
             self._lib_json(e.code, {"error": str(e)})
         except Exception as e:                       # never the body: only what failed
             self._lib_json(500, {"error": f"failed ({type(e).__name__})"})

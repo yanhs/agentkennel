@@ -1054,6 +1054,20 @@ def turn_state(path: str | None, baseline: set[str]) -> tuple[str, str, bool]:
     return live, (text or tools), done
 
 
+def texts_since(path: str | None, baseline: set[str]) -> list[str]:
+    """What the agent wrote since `baseline`, each text by itself, as markdown."""
+    return [t for r in _records(path) if r["uuid"] and r["uuid"] not in baseline
+            for t in (r["note"], r["text"]) if t]
+
+
+READ_TEXTS = 40       # the last texts looked for on a re-read screen
+
+
+def recent_texts(aid) -> list[str]:
+    return [t for r in _records(transcript_path(aid))[-READ_TEXTS * 3:]
+            for t in (r["note"], r["text"]) if t][-READ_TEXTS:]
+
+
 def render_new(path: str | None, baseline: set[str]) -> str:
     """The agent's new text/tool output since `baseline` (the live body)."""
     return turn_state(path, baseline)[0]
@@ -1497,7 +1511,7 @@ def _view_parts(aid, parts: list[str]) -> list[tuple[str, str | None]]:
     did not change"), else the parts as they are with markup None."""
     if not aid or not tg_format.on(aid):
         return _signed(aid, [(p, None) for p in parts])
-    return _signed(aid, tg_format.parts("\n".join(parts)))
+    return _signed(aid, tg_format.parts("\n".join(parts), texts=recent_texts(aid)))
 
 
 async def _send_view(send, plain: str, markup: str | None):
@@ -1511,12 +1525,12 @@ async def _send_view(send, plain: str, markup: str | None):
         return await send(plain)
 
 
-async def _post_final(message, text: str, aid: str) -> None:
+async def _post_final(message, text: str, aid: str, texts: list[str] | None = None) -> None:
     final = cap_reply(text) if text else "(agent finished with no text reply)"
     sign = await asyncio.to_thread(_sign, aid)
     log.info("OUT #%s reply chars=%d sign=%r preview=%r", aid, len(final), sign, final[:160])
     if text and tg_format.on(aid):
-        looks = _signed(aid, tg_format.parts(final))
+        looks = _signed(aid, tg_format.parts(final, texts=texts))
         await _edit_look(message, *looks[0], retries=3)
         for plain, markup in looks[1:]:
             await _send_look(message.get_bot(), message.chat_id, plain, markup, retries=3)
@@ -1528,11 +1542,11 @@ async def _post_final(message, text: str, aid: str) -> None:
         await _safe_send(message.get_bot(), message.chat_id, p, retries=3)
 
 
-async def _live_look(message, shown: str, sign: str = "") -> None:
+async def _live_look(message, shown: str, sign: str = "", texts: list[str] | None = None) -> None:
     """A live edit in the new look; markup Telegram refuses goes as text. Flood control
     and other errors reach the caller, as a plain edit's do."""
     try:
-        body = tg_format.fit(shown, TG_EDIT_LIMIT - tg_sign.room(sign))
+        body = tg_format.fit(shown, TG_EDIT_LIMIT - tg_sign.room(sign), texts)
         await message.edit_text(tg_sign.markup(body, sign), **HTML)
     except BadRequest as e:
         if "not modified" in str(e).lower():
@@ -1556,7 +1570,8 @@ async def stream_live(message, session: str, path: str | None, baseline: set[str
 
     async def fin(text: str) -> None:
         _last_final[session] = text
-        await _post_final(message, f"{head}\n{text}" if head and text else text, aid)
+        await _post_final(message, f"{head}\n{text}" if head and text else text, aid,
+                          await asyncio.to_thread(texts_since, path, baseline))
     start = loop.time()
     deadline = start + timeout
     start_deadline = start + 25
@@ -1625,7 +1640,7 @@ async def stream_live(message, session: str, path: str | None, baseline: set[str
                     and now - last_edit_t >= _live_edit_interval(now - start)):
                 try:
                     if tg_format.on(aid):
-                        await _live_look(message, shown, sign)
+                        await _live_look(message, shown, sign, texts_since(path, baseline))
                     else:
                         await message.edit_text(tg_sign.plain(shown, sign))
                     _convo("EDIT-OK", shown, "live")
