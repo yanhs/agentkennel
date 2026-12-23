@@ -38,7 +38,9 @@ import services_keeper   # the Server page's Services block (GET/POST /api/servi
 # ── The code lives in backend/, one module per concern; this file is the entry point and
 # the one namespace everything else uses (tests, tg_bridge.py: `import status_server`).
 #   backend/terminals.py      system line, tmux panes, agents.json, process tree
-#   backend/telegram.py       the Telegram bridge and its setup page
+#   backend/telegram.py       the Telegram bridge: settings, start, stop
+#   backend/telegram_bots.py  its optional bots for questions and notifications
+#   backend/telegram_page.py  the Telegram page
 #   backend/library_api.py    /api/library: listing, new, rename, archive, order, close
 #   backend/restart_trash.py  Restart and Trash
 #   backend/server_tab.py     /api/server, /api/services
@@ -60,11 +62,11 @@ import types as _types
 for _k in [k for k in sys.modules if k == "backend" or k.startswith("backend.")]:
     del sys.modules[_k]
 
-from backend import (terminals, telegram, library_api, restart_trash, server_tab, guests, quota,  # noqa: E402
-                     slots_api, updates, http_api, live, auth, uploads)
+from backend import (terminals, telegram, telegram_bots, telegram_page, library_api, restart_trash,  # noqa: E402
+                     server_tab, guests, quota, slots_api, updates, http_api, live, auth, uploads)
 
-_PARTS = (terminals, telegram, library_api, restart_trash, server_tab, guests, quota, slots_api,
-          updates, http_api, live, auth, uploads)
+_PARTS = (terminals, telegram, telegram_bots, telegram_page, library_api, restart_trash, server_tab,
+          guests, quota, slots_api, updates, http_api, live, auth, uploads)
 for _m in _PARTS:
     for _k, _v in vars(_m).items():
         if not _k.startswith("__"):

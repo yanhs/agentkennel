@@ -2,6 +2,21 @@
 
 All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 
+## Unreleased
+
+- **Three Telegram bots, if you want them: main, questions, notifications.** The Telegram page takes two
+  more bots. The questions bot gets what waits for your answer, with buttons that work there: Claude's
+  questions in the terminal you follow, an agent's question from the task board (`tracker.py ask --tg`) and
+  "Let them in?" about a new guest; answer with a tap or a reply in words. The notifications bot gets
+  what you only need to know. With one bot nothing changes, and a bot that doesn't answer is stood in for by the
+  main one. See [docs/telegram.md](docs/telegram.md#three-bots-main-questions-notifications).
+- **Each token is checked when you save it, and has a Send test button.** An error says what to do. One bot can't
+  be used twice, and a saved token is no longer shown in the page, only the bot's number. A separate
+  **Remove** button replaces emptying the notifications field.
+- `tg_tell.py --notify`: a message from an agent that needs no reply; it goes to the notifications bot.
+- `tg_tell.py` and `tracker.py ask --tg` now also work when the bot was set up on the Telegram page only
+  (before, they needed the token in `.env`).
+
 ## v2.12.1 — Guests: a build step without a network, a firewall without a gap, and a move that can be recovered
 
 - **`guestctl recreate --image` no longer gives a guest's programs a way around the sandbox firewall.** In 2.12.0 that

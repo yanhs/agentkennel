@@ -79,6 +79,7 @@ import tg_sign               # the last line of a message: whose text it is
 import tg_pins               # terminals with a bot of their own
 import tg_follow             # turns the agent starts by itself
 import tg_transcript         # the transcript, read as it grows
+import tg_questions          # the optional second bot: what waits for an answer
 import tg_notices            # a reply to a terminal's notice goes to that terminal
     # /use: the allowance and the action buttons
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "tasks-dashboard"))
@@ -1610,8 +1611,12 @@ async def stream_live(message, session: str, path: str | None, baseline: set[str
                 menu = enrich_menu(menu, path, baseline)
                 log.info("OUT #%s MENU q=%r opts=%s", aid, menu["question"], [n for n, _ in menu["options"]])
                 _shown_menu[session] = menu_sig(parse_menu(vis))
-                await _safe_edit(message, (f"{head}\n" if head else "") + _menu_text(menu),
-                                 reply_markup=_menu_keyboard(aid, menu))
+                text, kb = _menu_text(menu), _menu_keyboard(aid, menu)
+                first = f"{head}\n" if head else ""
+                if _questions and await _questions.ask_menu(aid, text, kb, cid):
+                    await _safe_edit(message, first + ASKED_THERE.format(label=target_label(aid)))
+                else:
+                    await _safe_edit(message, first + text, reply_markup=kb)
                 return
 
             # completion: the turn ended (terminal stop_reason) and the spinner is gone
@@ -2797,7 +2802,7 @@ async def invites_loop(app) -> None:
         try:
             desk = await asyncio.to_thread(guests_desk)
             if desk is not None:
-                await invites_tick(app.bot, desk)
+                await invites_tick(_questions.or_main() if _questions else app.bot, desk)
         except Exception as e:  # noqa: BLE001 — keep watching
             log.warning("invites: %s", e)
         await asyncio.sleep(INVITES_POLL)
@@ -2838,6 +2843,8 @@ BOT_COMMANDS = [
 FOLLOW_EVERY = 5.0                    # s between looks
 FOLLOWED = "🔔 {label} continues:"
 _follow_mem: dict[int, tg_follow.Mem] = {}
+ASKED_THERE = "❓ {label} asks you something: the question is in your questions bot."
+_questions: tg_questions.Questions | None = None     # set while the bridge runs (_post_init)
 
 
 def _chats() -> list[int]:
@@ -2904,7 +2911,7 @@ async def _follow_tick(bot, chat_id: int) -> None:
         _shown_menu.pop(session, None)
     elif sig != _shown_menu.get(session):
         sm = await screen_menu(aid)
-        if sm:
+        if sm and not (_questions and await _questions.ask_menu(aid, *sm, chat_id)):
             label = await asyncio.to_thread(target_label, aid)
             await bot.send_message(chat_id, f"🔔 {label}\n{sm[0]}", reply_markup=sm[1])
             _convo("FOLLOW-MENU", sm[0], f"chat={chat_id} {aid}")
@@ -2921,6 +2928,11 @@ async def follow_loop(bot) -> None:
 
 
 async def _post_init(app: Application) -> None:
+    global _questions
+    _questions = tg_questions.Questions(sys.modules[__name__], app.bot)
+    app.post_stop = _questions.close
+    await _questions.sync()          # before anything asks: the loops below may at once
+    asyncio.create_task(_questions.loop())
     await app.bot.set_my_commands(BOT_COMMANDS)
     # resume any streams that were mid-flight when we last stopped (a restart
     # killed them) — re-attach to the same message and post the missed final

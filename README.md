@@ -376,9 +376,9 @@ that account's Two-Step Verification (Telegram: Settings → Privacy and Securit
 start a new one, bring one back from the archive, compact or restart; `/services` lists
 your services. Plain text is typed into the terminal; voice
 notes are transcribed locally (not in the Docker image). An agent can message you
-(`tg_tell.py`), and your reply to that message goes straight back to that agent. Optional: a second bot just for
-notifications (guests' spending, strange requests and attempts to get around their
-Rules, published sites), on the same page.
+(`tg_tell.py`), and your reply to that message goes straight back to that agent. Optional, on the same page:
+a bot of its own for questions that wait for your answer (with buttons), and one for notifications
+(guests' spending, strange requests and attempts to get around their Rules, published sites, updates).
 Full setup and every command: [docs/telegram.md](docs/telegram.md).
 
 ## 👥 Guests: other people on your server
@@ -438,7 +438,7 @@ curl -fsSL https://raw.githubusercontent.com/yanhs/agentkennel/master/install.sh
 ```
 
 Before the first guest:
-- **your own Telegram bot** is connected (**⋯ → Telegram**): "Let them in?" comes there;
+- **your own Telegram bot** is connected (**⋯ → Telegram**): "Let them in?" comes there (or to your questions bot);
 - **your Anthropic API key** is added (Server → Guests → Settings), since new guests run on it;
 - **DNS:** a wildcard `*.<domain>` A record pointing at the server, or a Cloudflare token in
   `~/.cf_token`;

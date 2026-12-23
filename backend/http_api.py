@@ -13,7 +13,8 @@ from backend.terminals import (
     detect_project_from_cwd, get_cwd, get_pane_pid, get_system_stats, is_working, load_agents,
     parse_pane, SAMPLE_INTERVAL, save_agents, SESSIONS, tree_cpu_ticks
 )
-from backend.telegram import tg_action, tg_notify_action, tg_render
+from backend.telegram import tg_render
+from backend.telegram_page import tg_post
 from backend.slots_api import slot_post
 from backend.updates import upd_post, UPD_ROUTE, upd_state
 from backend.library_api import (
@@ -334,14 +335,8 @@ class Handler(BaseHTTPRequestHandler):
     def _telegram_post(self):
         length = int(self.headers.get("Content-Length", 0))
         form = parse_qs(self.rfile.read(length).decode("utf-8"))
-        token = form.get("token", [""])[0].strip()
-        owner = form.get("owner", [""])[0].strip()
-        action = form.get("action", ["start"])[0]
-        if action == "notify":
-            msg = tg_notify_action(form.get("notify_token", [""])[0])
-        else:
-            msg = tg_action(action, token, owner)
-        out = tg_render(msg).encode("utf-8")
+        where, msg = tg_post({k: v[0] for k, v in form.items()})
+        out = tg_render(msg, where).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(out)))

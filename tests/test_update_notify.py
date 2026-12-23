@@ -11,6 +11,14 @@ def test_the_bot_from_the_telegram_page_its_notifications_bot_first(tmp_path):
     assert N.target(str(tmp_path), env={"AGENTKENNEL_TG_CONF": str(conf)}) == ("1:main", "42")
 
 
+def test_the_notifications_bot_alone_is_enough(tmp_path):
+    """The main bot is in the bridge's .env, the notifications bot was set on the page."""
+    conf = tmp_path / "telegram.json"
+    conf.write_text('{"owner": "42", "notify_token": "2:notes"}')
+    (tmp_path / ".env").write_text("TG_BRIDGE_TOKEN=3:svc\nTG_BRIDGE_OWNER=42\n")
+    assert N.target(str(tmp_path), env={"AGENTKENNEL_TG_CONF": str(conf)}) == ("2:notes", "42")
+
+
 def test_else_the_bridge_service_settings_in_the_installs_env_file(tmp_path):
     (tmp_path / ".env").write_text("# c\nTG_BRIDGE_TOKEN=3:svc\nTG_BRIDGE_OWNER='77'\n")
     env = {"AGENTKENNEL_TG_CONF": str(tmp_path / "none.json")}
