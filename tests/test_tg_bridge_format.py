@@ -49,6 +49,7 @@ class Msg:
 @pytest.fixture
 def screen(monkeypatch, tmp_path):
     on = tmp_path / "on.json"
+    on.write_text("[]")                    # off (no file at all = on)
     monkeypatch.setattr(tg_format, "ON_FILE", str(on))
     monkeypatch.setattr(tb, "visible", lambda s: "")
     monkeypatch.setattr(tb, "is_working", lambda v: False)
@@ -133,6 +134,7 @@ class Sink:
 @pytest.fixture
 def reread(monkeypatch, tmp_path):
     on = tmp_path / "on.json"
+    on.write_text("[]")                    # off (no file at all = on)
     monkeypatch.setattr(tg_format, "ON_FILE", str(on))
     monkeypatch.setattr(tb, "session_for", lambda aid: None)       # nothing streaming
     async def view(aid, wait=False, new=False):

@@ -7,8 +7,11 @@ a new turn of its own, which nobody watched. step() decides, from the transcript
 turn has started; the bridge then posts it like any reply."""
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
+
+import tg_lead
 
 # after a stream ends, the transcript may still be catching up with the turn it posted
 # (a stream can finish from the screen first): records this soon after are that turn's
@@ -63,6 +66,17 @@ ORIGIN_TAIL = 8 * 1024 * 1024
 _ORIGIN = re.compile(rb'"turnOrigin":"([a-z_]+)"')
 
 
+def _text_of(line: bytes) -> str:
+    """What a user record says, "" when it says nothing readable."""
+    try:
+        c = (json.loads(line).get("message") or {}).get("content")
+    except (ValueError, AttributeError):
+        return ""
+    if isinstance(c, list):
+        c = " ".join(x.get("text", "") for x in c if isinstance(x, dict))
+    return c if isinstance(c, str) else ""
+
+
 def opener_text(path: str | None) -> str:
     """The text of the latest main-thread turn opener typed by the owner, or ""."""
     if not path:
@@ -74,16 +88,9 @@ def opener_text(path: str | None) -> str:
             data = f.read()
     except OSError:
         return ""
-    import json
     for line in reversed(data.splitlines()):
         if b'"turnOrigin":"human"' in line and b'"isSidechain":true' not in line:
-            try:
-                c = (json.loads(line).get("message") or {}).get("content")
-            except ValueError:
-                return ""
-            if isinstance(c, list):
-                c = " ".join(x.get("text", "") for x in c if isinstance(x, dict))
-            return c if isinstance(c, str) else ""
+            return _text_of(line)
     return ""
 
 
@@ -109,5 +116,7 @@ def owner_started(path: str | None) -> bool | None:
         origin = m.group(1).decode()
         if origin == "task_notification":
             continue                         # whose job? the turn before says
-        return origin == "human"
+        # another agent's message for the owner, typed into the lead terminal (tg_lead), is
+        # recorded as typed by hand too: not the owner's
+        return origin == "human" and not tg_lead.is_routed(_text_of(line))
     return None

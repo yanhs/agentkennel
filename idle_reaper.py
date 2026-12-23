@@ -26,6 +26,7 @@ A session is unloaded when ALL of these hold:
     that a terminal with an ongoing task, merely paused, is not snatched away);
   * it holds no unexpired hold marker (`.sessions/hold-<id>`, written when
     Claude sets a timer — see library.set_hold); a held session is working;
+    a timer its transcript shows as still to fire renews the hold (timers.py);
   * it has no live background task (a shell writing into Claude's
     tasks/*.output — a pipeline run, a wake-up timer), unless it has been
     silent for BG_MAX_SECONDS (default 24 h): by then it is a stuck loop,
@@ -50,6 +51,7 @@ sys.path.insert(0, HERE)
 import library  # noqa: E402  (hold markers)
 import envcompat  # noqa: E402  (AGENTKENNEL_*, then the old AGENTDECK_*)
 import convo_sync  # noqa: E402  (a terminal follows its conversation's number)
+import timers  # noqa: E402  (timers Claude set, from the transcript)
 IDLE_SECONDS = int(os.getenv("REAPER_IDLE_SECONDS", "7200"))        # 2 hours
 BG_MAX_SECONDS = int(os.getenv("REAPER_BG_MAX_SECONDS", "86400"))   # 24 hours
 # Archived terminals must not stay in RAM (owner, 2026-09-25): once idle by the
@@ -309,6 +311,34 @@ def sync_conversations(state, screens):
             screens[new] = screens.pop(old)
 
 
+TIMER_HOLD = 600          # renewed every sweep while a timer waits; short, so a deleted one frees
+
+
+def hold_for_timers(sessions, now):
+    """Hold every library terminal whose Claude has a timer still to fire."""
+    path = os.path.splitext(STATE_FILE)[0] + "_timers.json"
+    lib_file = envcompat.get("LIBRARY") or library.LIB_FILE
+    try:
+        with open(path) as f:
+            seen = json.load(f)
+    except (OSError, ValueError):
+        seen = {}
+    try:
+        lib, looked = library.load(lib_file), {}
+        for s in sessions:
+            e = library.find(lib, library.id_from_tmux(s) or "")
+            if e is None or not e.get("uuid"):
+                continue
+            t = convo_sync._transcript(library.claude_projects_root(), e)
+            if timers.pending(t, now, seen):
+                library.set_hold(e["id"], int(now) + TIMER_HOLD, lib_file)
+            if t in seen:
+                looked[t] = seen[t]
+        save_state(looked, path)
+    except Exception as ex:  # noqa: BLE001 — never stop the sweep over it
+        print(f"timers: {type(ex).__name__}: {str(ex)[:200]}")
+
+
 def sweep(now=None, dry_run=False):
     now = now if now is not None else time.time()
     state, screens = load_state(), load_screens()
@@ -317,6 +347,8 @@ def sweep(now=None, dry_run=False):
     actions = []
     archived = archived_ids()
     watched = watched_sessions()
+    if not dry_run:
+        hold_for_timers([s for s in watched if session_exists(s)], now)
     for s in watched:
         if not session_exists(s):
             state.pop(s, None)          # forget dead sessions

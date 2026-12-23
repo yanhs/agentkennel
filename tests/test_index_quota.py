@@ -583,3 +583,19 @@ def test_on_a_computer_the_menu_keeps_to_the_account(browser, site):  # noqa: F8
     open_menu(pg)
     assert not pg.is_visible("#tQuota")                            # the chip is right there
     ctx.close()
+
+
+@pytest.mark.parametrize("w,h", [(1280, 800), (390, 844)], ids=["wide", "phone"])
+def test_a_refused_key_is_said_in_words_and_goes_away(browser, site, w, h):  # noqa: F811
+    now = {"answer": {"available": False, "refused": True, "error": "Anthropic answered HTTP 401"}}
+    ctx, pg = open_with(browser, site, lambda: now["answer"], width=w, height=h, mobile=w < 700)
+    bar = pg.locator("#keyRefused")
+    bar.wait_for(state="visible")
+    assert "setup-token" in bar.inner_text() and not CYRILLIC.search(bar.inner_text())
+    assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    shot(pg, f"key-refused-{w}.png")
+    now["answer"] = quota()
+    pg.evaluate("pollQuota()")
+    bar.wait_for(state="hidden")
+    assert not pg.errors
+    ctx.close()

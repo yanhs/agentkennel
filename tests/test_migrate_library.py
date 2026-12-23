@@ -39,7 +39,7 @@ U4 = "5e5e5e5e-c9f9-41cc-b06c-2ccb34cf4613"     # slot 4: transcript < 10 KB
 AGENTS = {"1": {"project": "Terminal"}, "2": {"project": "app - PIPE"},
           "3": {"project": "Instagram"}, "_order": ["2", "1", "3"]}
 
-MODULES = ["library.py", "library_cli.py", "idle_reaper.py", "open-session.sh",
+MODULES = ["library.py", "library_cli.py", "idle_reaper.py", "timers.py", "open-session.sh",
            "envcompat.py",                      # settings under either name
            "convo_sync.py",                     # library_cli follows conversation switches
            "own_model.py",                      # library_cli: a terminal's own model

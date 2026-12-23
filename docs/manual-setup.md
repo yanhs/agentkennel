@@ -110,7 +110,8 @@ timer); reading them is a quick way to see the exact command lines.
 **Keep a terminal loaded while a timer is pending.** `hooks/hold_on_timer.py` is a
 `PostToolUse` hook: when an agent sets a `ScheduleWakeup`, the terminal is marked busy
 until 10 minutes after the wake-up time (a `CronCreate` or `Monitor`: for 6 hours), so
-neither the memory limit nor the idle reaper unloads it and kills the timer.
+neither the memory limit nor the idle reaper unloads it and kills the timer. `idle_reaper.py`
+also finds pending timers by itself, for as long as they wait; the hook only adds `Monitor`.
 
 **Task-board hooks** (on by default in Docker and with `install.sh`; opt out with
 `AGENTKENNEL_GUARDS=0`), plain Python with no dependencies:

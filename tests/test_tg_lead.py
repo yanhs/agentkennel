@@ -1,12 +1,14 @@
 """Where a terminal's notice goes when the owner has picked another one (tg_lead.py)."""
 from __future__ import annotations
 
+import json
 import sys
 
 import pytest
 
 import tests.test_tg_notices as base
 import tg_bridge as tb
+import tg_follow
 import tg_lead
 import tg_notices
 import tg_tell
@@ -18,12 +20,13 @@ LEAD = "cccc3333"
 
 
 @pytest.fixture
-def tell(world, monkeypatch):
+def tell(world, monkeypatch, tmp_path):
     world.add("Lead", uuid="cccc3333-0000-4000-8000-000000000003")
     for k, v in {"TG_BRIDGE_TOKEN": "123:X", "TG_BRIDGE_OWNER": str(CHAT), "TG_NOTICES_TO": LEAD,
                  "TG_NOTICES_FALLBACK_CMD": ""}.items():
         monkeypatch.setenv(k, v)
     monkeypatch.setattr(tg_lead, "STATE_FILE", tb.STATE_FILE)
+    monkeypatch.setattr(tg_lead, "ROUTED_FILE", str(tmp_path / "s" / "routed.json"))
 
     def run(aid, text="hello", ok=True, **kw):
         s, typed = base._Sender(), []
@@ -83,3 +86,24 @@ def test_every_part_of_a_notice_ends_with_its_terminal(tell):
     for _, text in sent:
         assert text.startswith(tg_notices.HEAD) and text.endswith(f"— Shop · {B}")
         assert "Reply to this message" not in text
+
+
+def test_a_routed_line_is_told_from_the_owners_words(tell, monkeypatch, tmp_path):
+    line = tell(A, "Publish?", qid="qabc1")[3][0][1]
+    assert tg_lead._routed()[-1]["line"] == line and tg_lead._routed()[-1]["to"] == LEAD
+    assert tg_lead.is_routed(line)
+    assert not tg_lead.is_routed("Publish? yes") and not tg_lead.is_routed("")
+    monkeypatch.setattr(tg_lead, "ROUTED_FILE", str(tmp_path / "gone.json"))
+    assert tg_lead.is_routed(line)                       # the list lost: by its opening
+
+
+def test_a_turn_a_routed_line_started_is_not_the_owners(tell, tmp_path):
+    line = tell(A, "Publish?")[3][0][1]
+    p = tmp_path / "t.jsonl"
+
+    def last(text):
+        p.write_text(json.dumps({"type": "user", "turnOrigin": "human",
+                                 "message": {"content": text}}, separators=(",", ":")) + "\n")
+        return tg_follow.owner_started(str(p))
+    assert last(line) is False
+    assert last("Publish it") is True

@@ -99,7 +99,7 @@ def test_fit_keeps_the_tail_under_the_limit():
 def test_on_reads_the_list_each_time(tmp_path, monkeypatch):
     f = tmp_path / "on.json"
     monkeypatch.setattr(tg_format, "ON_FILE", str(f))
-    assert not tg_format.on("aaaa1111")                 # no file: the old look
+    assert tg_format.on("aaaa1111")                     # no file: on by default
     f.write_text(json.dumps(["aaaa1111"]))
     assert tg_format.on("aaaa1111") and not tg_format.on("bbbb2222")
     f.write_text("[]")

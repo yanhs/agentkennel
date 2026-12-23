@@ -99,7 +99,8 @@ web runs in Anthropic's cloud.)
   reopens the same conversation where it left off (`claude --resume`).
 - **⟳ Restart** Claude in the same conversation, from the dashboard or `/restart` in Telegram.
 - **Only what you use stays in memory.** At most 12 loaded (`AGENTKENNEL_MAX_ACTIVE`); an idle
-  terminal unloads after 2 hours, but never one with an open tab or a pending timer.
+  terminal unloads after 2 hours, but never one with an open tab, a background task or a
+  pending timer. [The rule](docs/architecture.md#when-a-terminal-is-unloaded)
 - **Give an agent any file.** **📎 File** (or drop files on the terminal) uploads up to
   100 MB each to a private folder on the server and types the path into the terminal.
 - **Browser terminals, no SSH.** Select with the mouse to copy; Ctrl+V (⌘V on a Mac) pastes

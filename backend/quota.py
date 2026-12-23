@@ -322,7 +322,9 @@ class Quota:
         w = quota_from_headers(headers)
         if w is None:
             if status not in (200, 429):
-                return {"available": False, "error": f"Anthropic answered HTTP {status}"}
+                out = {"available": False, "error": f"Anthropic answered HTTP {status}"}
+                # 401 = the key itself is refused (revoked, expired): the page says so in words
+                return dict(out, refused=True) if status == 401 else out
             return {"available": False, "error": f"Anthropic's answer ({status}) has no usage numbers"}
         return {"available": True, "source": "subscription", **w}
 

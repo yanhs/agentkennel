@@ -9,19 +9,29 @@ with a bot of its own write to Telegram as before.
 
 The lead cannot take it (a shell or a menu in its pane, Claude did not start) -> the message
 goes to TG_NOTICES_FALLBACK_CMD, run with the text as its last argument (a script that sends it
-to a notifications bot, say); without one, or when it fails, the sender gets exit 1 and why."""
+to a notifications bot, say); without one, or when it fails, the sender gets exit 1 and why.
+
+Claude Code records such a line as typed by hand ("turnOrigin": "human"), like the owner's own
+words. ROUTED_FILE lists every line typed this way, exactly as typed: is_routed() tells them apart
+(tg_follow), and so can anyone who looks up in a transcript what the owner said:
+`tg_lead.py is-routed "<text>"` exits 0 for a routed line, 1 for any other."""
 from __future__ import annotations
 
+import fcntl
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
+import time
 
 import library
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE_FILE = os.path.join(HERE, ".tg_bridge_state.json")     # the bridge's: {"<chat>": "<picked id>"}
+ROUTED_FILE = os.path.join(HERE, ".sessions", "tg_routed.json")
+ROUTED_KEEP = 1000
 MAX_TEXT = 4000
 MAX_FALLBACK = 1000
 FALLBACK_TIMEOUT = 90
@@ -56,6 +66,37 @@ def lead_for(aid: str, owner: str, lead: str, lib_file: str | None = None,
     return "" if me in (lead, now, _real(now, lib_file) if now else "") else lead
 
 
+FROM_AGENT = "for the owner from the agent in terminal"
+_OPENING = re.compile(r"\s*\[(?:Message|Question q[0-9a-f]{4,8}) " + FROM_AGENT + " ")
+
+
+def _routed() -> list:
+    try:
+        with open(ROUTED_FILE) as f:
+            return [x for x in json.load(f) if isinstance(x, dict)]
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def note_routed(lead: str, label: str, text: str, qid: str | None) -> None:
+    """Listed BEFORE it is typed: the bridge may look at the new turn at once."""
+    os.makedirs(os.path.dirname(ROUTED_FILE), exist_ok=True)
+    with open(ROUTED_FILE + ".lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        xs = _routed() + [{"t": int(time.time()), "to": lead, "from": label, "q": qid, "line": text}]
+        tmp = f"{ROUTED_FILE}.{os.getpid()}.tmp"
+        with open(tmp, "w") as f:
+            json.dump(xs[-ROUTED_KEEP:], f, ensure_ascii=False)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, ROUTED_FILE)
+
+
+def is_routed(text: str) -> bool:
+    """Was this line typed here for another agent? By its opening, or by the list."""
+    text = (text or "").strip()
+    return bool(text) and (bool(_OPENING.match(text)) or any(x.get("line") == text for x in _routed()))
+
+
 def _one_line(text: str) -> str:
     return " ".join("".join(c if c.isprintable() else " " for c in text).split())
 
@@ -64,10 +105,10 @@ def line(label: str, text: str, qid: str | None = None) -> str:
     """One line for the lead: whose words these are (an agent's, not the owner's), what to do."""
     text = _one_line(text)[:MAX_TEXT]
     if qid:
-        return (f"[Question {qid} for the owner from the agent in terminal {label}; not the owner's "
+        return (f"[Question {qid} {FROM_AGENT} {label}; not the owner's "
                 f"words. Answer that terminal yourself and run tracker.py ask-close {qid}, or bring "
                 f"it to the owner; it is on the board too.] {text}")
-    return (f"[Message for the owner from the agent in terminal {label}; not the owner's words. "
+    return (f"[Message {FROM_AGENT} {label}; not the owner's words. "
             f"Bring it to the owner only if it needs them.] {text}")
 
 
@@ -93,7 +134,12 @@ def _fallback(cmd: str, text: str) -> bool:
 def pass_on(lead: str, label: str, text: str, qid: str | None = None, fallback_cmd: str = "",
             deliver=None) -> tuple[int, str]:
     """Hand the message to the lead terminal, or to the fallback. (exit code, what happened)"""
-    ok, why = (deliver or type_into)(lead, line(label, text, qid))
+    said = line(label, text, qid)
+    try:
+        note_routed(lead, label, said, qid)
+    except OSError as ex:                      # its opening words still tell it apart
+        print(f"tg_lead: not listed: {type(ex).__name__}", file=sys.stderr)
+    ok, why = (deliver or type_into)(lead, said)
     if ok:
         return 0, (f"another terminal is picked in Telegram, so this went to the lead terminal {lead} "
                    f"as {label}")
@@ -101,3 +147,9 @@ def pass_on(lead: str, label: str, text: str, qid: str | None = None, fallback_c
     if _fallback(fallback_cmd, f"{label}: {_one_line(text)[:MAX_FALLBACK]}{board}"):
         return 0, f"the lead terminal {lead} did not take it ({why}); sent by TG_NOTICES_FALLBACK_CMD"
     return 1, f"not delivered: the lead terminal {lead} did not take it ({why}), and no fallback worked"
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3 or sys.argv[1] != "is-routed":
+        sys.exit('usage: tg_lead.py is-routed "<text>"')
+    sys.exit(0 if is_routed(sys.argv[2]) else 1)

@@ -56,7 +56,8 @@ every agent alive, `ttyd` shows a tmux session in the browser, and Claude Code r
 - **The agents' tmux server** is their own, in `~/agentkennel/.sessions/tmux`; your own tmux
   sessions are never touched. To look at it over SSH:
   `TMUX_TMPDIR=~/agentkennel/.sessions/tmux tmux ls`.
-- **`idle_reaper.py`** — unloads terminals nobody is using.
+- **`idle_reaper.py`** — unloads terminals nobody is using
+  ([when a terminal is unloaded](#when-a-terminal-is-unloaded)).
 - **`services_keeper.py`** — starts every `<work folder>/.services/<name>.sh`, restarts it
   after a crash with a growing pause, keeps its log, and stops it with its child processes
   when the file is removed (at most 10 services). A small API on `127.0.0.1:9876`.
@@ -111,3 +112,23 @@ guests/                  optional: other people in sandboxes of their own (guest
 tests/                   pytest suite
 AGENTS.md                an example set of operating rules for agents
 ```
+
+## When a terminal is unloaded
+
+Unloading ends the `claude` process and frees its memory; the conversation stays on disk and
+goes on where it stopped when you open the terminal, write to it from Telegram, or an agent
+loads it. `idle_reaper.py` looks once a minute and unloads a terminal when all of this holds:
+
+- no browser tab has been open on it for 2 hours (`REAPER_IDLE_SECONDS`);
+- its screen has not changed for 2 hours;
+- no background task of it is running (after 24 silent hours it no longer counts:
+  `REAPER_BG_MAX_SECONDS`);
+- no timer is waiting in it. Claude's timers (`CronCreate`, `ScheduleWakeup`) live in its
+  process and cannot fire while it is unloaded, so the terminal stays loaded until they have
+  fired or are deleted, however far off they are (`timers.py` reads them from the conversation's
+  transcript; no hook is needed).
+
+An archived terminal goes after 2 quiet minutes. At the limit (`AGENTKENNEL_MAX_ACTIVE`, 12
+loaded) opening one more unloads the least recently used idle one by the same rules. What was
+unloaded and when is in `idle_reaper.log` in the AgentKennel folder when it runs from cron as in the
+[manual setup](manual-setup.md), else in `journalctl -u agentkennel-reaper`.

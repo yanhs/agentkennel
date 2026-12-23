@@ -2,6 +2,16 @@
 
 All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 
+## Unreleased
+
+- **A terminal with a pending timer stays loaded until it fires**, on every install and however far off the timer is. Before, only a hook did that, for 6 hours, and where the hook was missing the terminal was unloaded after 2 idle hours and the timer did not fire. The whole rule: docs/architecture.md, "When a terminal is unloaded".
+- **The panel says when Anthropic refuses the server's Claude key** (`~/.claude/oauth.env` revoked or expired), and how to make a new one. Before, the terminals only answered "Please run /login".
+- **Telegram: the formatted look is on by default** (bold request, tool lines in code, long output folded). An empty list `[]` in `.sessions/tg_format_on.json` turns it off.
+- **Telegram: an agent's own message ends with its terminal's name** like every other message, without the "Reply to this message" line. A reply still goes to that terminal.
+- **Telegram: messages of terminals you have not picked can go to a lead agent** instead of your chat: `TG_NOTICES_TO=<terminal code>` in `.env` (off by default). See docs/telegram.md.
+- **Each Claude session is named after its terminal** at its next load.
+- **The installer no longer prints its first three steps twice.**
+
 ## v2.8.9 — The password minimum is 6 characters again; Telegram messages signed with the terminal
 
 - **The dashboard password is at least 6 characters again**, as before v2.8.7 (v2.8.7 and v2.8.8 asked for 12). It applies on the setup page and in Change password; a password set earlier keeps working. The security headers and the lockout after wrong passwords stay.

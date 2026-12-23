@@ -71,6 +71,10 @@ the picked terminal as before. A notice can be answered for 30 days; one from a 
 that is gone says so and sends nothing. `tg_tell.py` exits 0 only when the message was
 delivered.
 
+**The look.** Your request, the answer, tool lines and their output look different (bold, code,
+a quote that folds when long). It is on by default; `[]` in `.sessions/tg_format_on.json` turns
+it off, a list of terminal codes keeps it for those only.
+
 **Only the picked terminal in the chat (optional).** If one of your terminals is a lead agent,
 put `TG_NOTICES_TO=<its code>` in AgentKennel's `.env`. Messages and `tracker.py ask --tg`
 questions of a terminal that is neither the picked one, nor the lead, nor has a bot of its own
@@ -78,6 +82,8 @@ are then typed into the lead's terminal instead of your chat; the lead answers t
 brings it to you. A question is on the board as well. If the lead cannot take a message (a shell
 or an open question menu in its terminal), `TG_NOTICES_FALLBACK_CMD` is run with the text as its last
 argument, for example a script that writes to your notifications bot. No restart is needed.
+Claude Code records a line typed this way like your own words; `python3 tg_lead.py is-routed
+"<line>"` (exit 0) tells it apart, and the lines are listed in `.sessions/tg_routed.json`.
 
 **A terminal can have a bot of its own.** For a terminal you talk to a lot (a lead agent, say),
 make a second bot with @BotFather, save its token in a file of mode 600 (for example

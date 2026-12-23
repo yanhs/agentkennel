@@ -38,6 +38,15 @@ os.environ["AGENTKENNEL_LAUNCHER"] = os.path.join(_PANE_CHECKOUT, "bin", "pane")
 
 
 @pytest.fixture(autouse=True)
+def _telegram_look_off(tmp_path_factory, monkeypatch):
+    """The formatted look is on by default: a test that wants it says so (tg_format.ON_FILE)."""
+    import tg_format
+    off = tmp_path_factory.getbasetemp() / "tg_format_off.json"
+    off.write_text("[]")
+    monkeypatch.setattr(tg_format, "ON_FILE", str(off))
+
+
+@pytest.fixture(autouse=True)
 def _live_registry_survives(request):
     yield
     if _LIVE_AT_START and not _LIVE_LIBRARY.exists():

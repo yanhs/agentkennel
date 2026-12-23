@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="/css/panel.css?v=746bc095db">
   <link rel="stylesheet" href="/css/update.css?v=59dfefef51">
   <link rel="stylesheet" href="/css/menu-quota.css?v=265986f77c">
+  <link rel="stylesheet" href="/css/key-refused.css?v=cd802779bf">
 </head>
 <body>
   <div class="sidebar">
@@ -75,6 +76,7 @@
         </div>
       </div>
     </div>
+    <div class="key-refused" id="keyRefused" role="alert" hidden><b>Anthropic refuses this server's Claude key.</b> It was revoked or has expired, so the terminals answer “Please run /login”. Make a new one: run <code>claude setup-token</code> on this server, put it into <code>~/.claude/oauth.env</code> as <code>CLAUDE_CODE_OAUTH_TOKEN=…</code>, then restart the terminals (⟳).</div>
     <div class="wrap" id="wrap">
       <div class="ph" id="ph"><img class="ph-logo" src="/favicon.svg?v=kennel2" alt="" width="44" height="44"><div class="ph-name">AgentKennel</div><div class="ph-hint"><span class="hint-wide">Pick a terminal on the left, or press ＋ New</span><span class="hint-narrow">Pick a terminal above, or press ＋ New</span></div></div>
     </div>
@@ -149,7 +151,8 @@
   <script src="/js/menu.js?v=edecc29ba9"></script>
   <script src="/js/clipboard.js?v=ee86bd042c"></script>
   <script src="/js/paste-upload.js?v=eb2fd53de9"></script>
-  <script src="/js/quota.js?v=9042fb4acb"></script>
+  <script src="/js/key-refused.js?v=f8bc876d6b"></script>
+  <script src="/js/quota.js?v=0dd21698c0"></script>
   <script src="/js/guest-claude.js?v=b1a47817e0"></script>
   <script src="/js/update.js?v=096b78f722"></script>
   <script src="/js/boot.js?v=0010ce0867"></script>

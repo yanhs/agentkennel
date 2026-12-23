@@ -1214,6 +1214,15 @@ def test_piped_install_asks_once():
     assert 'AGENTKENNEL_GUESTS="$GUESTS"' in line
 
 
+def test_steps_already_printed_are_not_printed_again(box):
+    base = 'step "One"; say "two"; '
+    loud = box.lib(base).stdout
+    assert "One" in loud and "two" in loud
+    quiet = box.lib("QUIET=1; " + base + 'warn "still said"; QUIET=0; step "Three"')
+    assert "One" not in quiet.stdout and "two" not in quiet.stdout and "Three" in quiet.stdout
+    assert "still said" in quiet.stdout + quiet.stderr
+
+
 # ── v2.1.0: the internal names follow the brand (agentdeck → agentkennel) ────────────
 NEW_UNITS = tuple(u.replace("agentdeck-", "agentkennel-") for u in UNITS)
 OLD_UNITS = tuple(u.replace("agentkennel-", "agentdeck-") for u in NEW_UNITS)

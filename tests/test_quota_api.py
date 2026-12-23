@@ -342,6 +342,13 @@ def test_a_failed_probe_shows_nothing(q, answer, word):
     assert OAUTH not in json.dumps(d)
 
 
+@pytest.mark.parametrize("status,refused", [(401, True), (403, False), (500, False), (529, False)])
+def test_only_a_refused_key_is_called_refused(q, status, refused):
+    q.owner()
+    q.probe.answer = (status, {})
+    assert settled(q.base)[2].get("refused", False) is refused
+
+
 def test_no_token_nothing_to_show(q):
     assert json.loads(get(q.base)[1]) == {"available": False}
     time.sleep(0.2)

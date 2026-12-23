@@ -21,6 +21,7 @@ agents.json
 launch-orchestra.sh
 idle_reaper.log
 .idle_reaper_state.json
+.idle_reaper_state_*.json
 .idle_reaper_state.json.tmp
 
 # numbered-slot terminals (before the session library): this server still runs a few

@@ -10,8 +10,8 @@ Everything is escaped first, so an answer with < > & or half-written markup is s
 text, never read as tags. The caller still sends plain text if Telegram refuses the markup.
 
 Which terminals get it: `.sessions/tg_format_on.json`, a list of terminal ids, or ["*"] for
-all; read on every message, so turning it on or off needs no restart. No file, an empty or a
-broken list: the old plain look."""
+all; read on every message, so turning it on or off needs no restart. No file: everyone gets
+it (on by default); an empty list ([]) or a broken file: the old plain look."""
 from __future__ import annotations
 
 import html as _html
@@ -39,6 +39,8 @@ def on(aid: str, path: str | None = None) -> bool:
     try:
         with open(path or ON_FILE) as f:
             ids = json.load(f)
+    except FileNotFoundError:
+        return True
     except (OSError, ValueError):
         return False
     if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):

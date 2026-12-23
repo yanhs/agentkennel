@@ -46,6 +46,7 @@ async function quotaJSON(url) {
 async function pollQuota() {
   const chip = document.getElementById('quotaChip');
   const d = await quotaJSON('/api/quota');
+  renderKeyRefused(d);
   const ok = w => w && isFinite(w.utilization) && isFinite(w.resets_at);
   if (!d || d.available !== true || !ok(d.five_hour) || !ok(d.seven_day)) {
     chip.hidden = true;

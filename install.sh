@@ -121,8 +121,9 @@ MARKER=".agentkennel-managed"    # in a folder the installer cloned itself
 OLD_MARKER=".agentdeck-managed"  # compat: the same marker, written before v2.1.0
 TMUX_SUBDIR=".sessions/tmux"     # TMUX_TMPDIR of the agents: a tmux server of their own
 
-say()  { printf '%s\n' "$*"; }
-step() { STEP="$*"; printf '\n\033[1m==> %s\033[0m\n' "$*"; }
+QUIET=0           # 1: these steps were printed already (see main: the run from the fetched code)
+say()  { [ "$QUIET" = 1 ] || printf '%s\n' "$*"; }
+step() { STEP="$*"; [ "$QUIET" = 1 ] || printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 warn() { printf 'warning: %s\n' "$*" >&2; }
 die()  {
   printf '\nerror: %s\n' "$*" >&2
@@ -1303,6 +1304,9 @@ uninstall() {
 
 main() {
   parse_args "$@"
+  # piped or run as a lone file, the installer goes on from the code it fetched: the first
+  # three steps run again there (they set things up), but are not printed twice
+  if [ "${AGENTKENNEL_REEXEC:-}" = 1 ]; then QUIET=1; fi
   step "Checking this machine"
   preflight
   say "OK: $OS on $ARCH, user $(id -un)"
@@ -1321,6 +1325,7 @@ main() {
     # continue with the installer from the code just fetched (always the matching version)
     AGENTKENNEL_GUESTS="$GUESTS" AGENTKENNEL_REEXEC=1 exec bash "$DIR/install.sh" "${ARGS[@]}" </dev/null
   fi
+  QUIET=0
   mkdir -p "$DIR/.sessions"
 
   step "ttyd (terminals in the browser)"

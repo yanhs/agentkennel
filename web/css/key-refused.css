@@ -1,0 +1,14 @@
+/* The line across the top when Anthropic refuses this server's Claude key (js/key-refused.js). */
+.key-refused {
+  flex-shrink: 0;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid rgba(239, 68, 68, 0.32);
+  background: rgba(239, 68, 68, 0.12);
+  color: var(--text);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.key-refused[hidden] { display: none; }
+.key-refused b { color: var(--red-fg); }
+.key-refused code { color: var(--text-hi); }
