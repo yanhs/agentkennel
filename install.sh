@@ -680,6 +680,7 @@ preflight() {
 error: you are running this as root. The agents would run as root as well — nothing
 between them and the machine, not even sudo. Run it as a normal user who has sudo:
 
+  apt-get install -y sudo                    # only if this machine has no sudo
   adduser deck && usermod -aG sudo deck      # once, as root
   su - deck                                  # then install as deck
 
@@ -691,7 +692,7 @@ EOF
   else
     SUDO=sudo
     command -v sudo >/dev/null 2>&1 \
-      || die "this needs sudo (the user installs packages and system services). Install sudo and add $(id -un) to the sudo group, or run the Docker sandbox: $SANDBOX_HINT"
+      || die "this needs sudo (the user installs packages and system services). As root: apt-get install -y sudo && usermod -aG sudo $(id -un), then log in again. Or run the Docker sandbox: $SANDBOX_HINT"
     if ! sudo -n true 2>/dev/null; then
       if [ "$YES" = 1 ]; then
         die "sudo asks for a password, and --yes means nobody can type it. Run without --yes (it asks once), or allow passwordless sudo for $(id -un)."
@@ -1212,7 +1213,7 @@ reset_password() {  # forgot the password: a new one-time link; the old password
     AGENTKENNEL_AUTH_SECRET="$d/.sessions/.agents_auth_secret" \
     python3 status_server.py --reset-password)" || die "could not reset the password"
   say "Password reset: the old one and every signed-in browser no longer work."
-  say "Set a new password at this one-time link (only it can — keep it private):"
+  say "Set a new password at this one-time link (it works for 24 hours — keep it private):"
   say "  $(dashboard_url)$link"
 }
 
@@ -1229,7 +1230,7 @@ finish() {
   say "AgentKennel is running:  $(dashboard_url)"
   explain_mode
   if [ -n "$link" ]; then
-    say "  1. Set your password at this one-time link (only it can — keep it private):"
+    say "  1. Set your password at this one-time link (it works for 24 hours — keep it private):"
     say "       $(dashboard_url)$link"
   else
     say "  1. Open it and sign in with your password."
