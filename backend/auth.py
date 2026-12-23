@@ -196,14 +196,8 @@ def setup_link_path():
     return f"/login?setup={tok}" if tok else ""
 
 
-def reset_password():
-    """Forgot the password (02.11.2026): drop it, write a new cookie key (every signed-in
-    browser is out) and a new setup token. -> the new link's path."""
-    for path in (PASSFILE, _setup_token_file()):
-        try:
-            os.unlink(path)
-        except FileNotFoundError:
-            pass
+def _new_secret():
+    """A new cookie key: every signed-in browser is out."""
     tmp = AUTH_SECRET_FILE + ".new"
     old = os.umask(0o077)
     try:
@@ -212,6 +206,17 @@ def reset_password():
     finally:
         os.umask(old)
     os.replace(tmp, AUTH_SECRET_FILE)
+
+
+def reset_password():
+    """Forgot the password (02.11.2026): drop it, write a new cookie key (every signed-in
+    browser is out) and a new setup token. -> the new link's path."""
+    for path in (PASSFILE, _setup_token_file()):
+        try:
+            os.unlink(path)
+        except FileNotFoundError:
+            pass
+    _new_secret()
     return setup_link_path()
 
 
@@ -368,12 +373,14 @@ class AuthHandler(BaseHTTPRequestHandler):
     def _secure(self):
         return self.headers.get("X-Forwarded-Proto", "") == "https"
 
-    def _html(self, html, code=200):
+    def _html(self, html, code=200, cookie=""):
         body = html.encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
+        if cookie:
+            self.send_header("Set-Cookie", cookie)
         self.end_headers()
         self.wfile.write(body)
 
@@ -458,8 +465,11 @@ class AuthHandler(BaseHTTPRequestHandler):
             problem = new_password_problem(new, new2)
             if problem:
                 return self._html(_change_form(error=problem))
+            user = self._user()
             _pw_store(new)
-            return self._html(_change_form(ok="Password changed."))
+            _new_secret()            # a session someone else holds ends here; this browser stays in
+            return self._html(_change_form(ok="Password changed. Other browsers are signed out."),
+                              cookie=self._session_cookie(user))
 
         # /login — FIRST RUN (passfile mode, no password yet) sets it, with the setup
         # link's token only; otherwise verify

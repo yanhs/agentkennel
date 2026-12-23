@@ -87,6 +87,25 @@ def test_reset_password_gives_a_new_link_and_drops_password_and_sessions(srv):
     assert login(req, "new-password-2")[0] == 302
 
 
+def test_changing_the_password_signs_the_other_browsers_out(srv):
+    """A session someone took must not outlive the password change meant to end it; the
+    browser that made the change stays in."""
+    m, req, _ = srv
+    m._pw_store("old-password-1")
+    mine, other = login(req, "old-password-1")[1], login(req, "old-password-1")[1]
+
+    form = {"cur": "wrong", "pass": "new-password-2", "pass2": "new-password-2"}
+    r, _ = req("POST", "/change-password", form, cookie=mine)
+    assert req("GET", "/check", cookie=other)[0].status == 200     # a refused change ends nothing
+
+    r, page = req("POST", "/change-password", {**form, "cur": "old-password-1"}, cookie=mine)
+    assert r.status == 200 and "Password changed" in page
+    new = (r.getheader("Set-Cookie") or "").split(";", 1)[0]
+    assert req("GET", "/check", cookie=new)[0].status == 200
+    assert req("GET", "/check", cookie=other)[0].status == 401
+    assert req("GET", "/check", cookie=mine)[0].status == 401
+
+
 def test_reset_twice_gives_a_fresh_link_each_time(tmp_path):
     a = LINK.search(cli(tmp_path, "--reset-password").stdout).group(0)
     b = LINK.search(cli(tmp_path, "--reset-password").stdout).group(0)
