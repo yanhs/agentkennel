@@ -134,6 +134,17 @@
 		header @html Cache-Control "no-cache"
 		file_server
 	}
+
+	# the panel behind this proxy is down: an update restarts it, or is about to roll back. A
+	# person gets a page that says so and comes back by itself; scripts get the bare error.
+	handle_errors 502 503 504 {
+		@page header Accept *text/html*
+		handle @page {
+			rewrite * /updating.html
+			header Cache-Control "no-store"
+			file_server
+		}
+	}
 }
 
 # Guests' addresses (guests/, when this Caddy serves 443): one <host>.caddy block per
