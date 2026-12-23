@@ -174,11 +174,18 @@ class Deck:
         # anything the deck started that outlived its tmux server (seen: a fake
         # `claude --session-id aaaaaaaa…` reparented to init, which made later runs'
         # ensure answer "already running elsewhere"); all of them carry HOME=<deck home>
-        for pid in _procs_with_home(self.home):
-            try:
-                os.kill(pid, 9)
-            except OSError:
-                pass
+        # Again until none is left: a fake still starting has its `sleep` born after /proc was
+        # listed, and one pass left it running (failed once under load, 23.12.2026)
+        for _ in range(100):
+            pids = _procs_with_home(self.home)
+            if not pids:
+                break
+            for pid in pids:
+                try:
+                    os.kill(pid, 9)
+                except OSError:
+                    pass
+            time.sleep(0.02)
         try:
             os.unlink(f"/tmp/tmux-{os.getuid()}/{self.socket}")
         except OSError:
@@ -781,6 +788,26 @@ def test_deck_close_leaves_no_fake_claude_behind(tmp_path):
         d.close()
     wait_for(lambda: not _procs_with_home(d.home), timeout=3)
     assert _procs_with_home(d.home) == []
+
+
+def test_deck_close_also_ends_a_process_born_while_it_was_looking(tmp_path, monkeypatch):
+    d = Deck(tmp_path)
+    sleep = lambda: subprocess.Popen(["sleep", "60"], env=d.env)
+    look, procs = _procs_with_home, [sleep()]
+    wait_for(lambda: look(d.home))
+
+    def slow_look(home):
+        pids = look(home)
+        if len(procs) == 1:
+            procs.append(sleep())         # born right after the first list was made
+        return pids
+    monkeypatch.setitem(globals(), "_procs_with_home", slow_look)
+    try:
+        d.close()
+        assert [p.wait(5) for p in procs] == [-9, -9]
+    finally:
+        for p in procs:
+            p.kill()
 
 
 # ── the pane starts WITH claude's command (no typed line) ────────────────────
