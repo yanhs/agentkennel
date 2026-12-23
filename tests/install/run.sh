@@ -346,10 +346,11 @@ hold_port() {
 case "$SCENARIO" in port80-busy) hold_port 80 ;; internal-alt) hold_port 443 ;; esac
 
 # a person's own ~/.claude: the install adds to it, the uninstall puts it back byte for byte
+# ("sonnet": Claude Code 2.1.282 itself rewrites "opus" to "opus[1m]" when it starts, with no panel around)
 own_claude() { docker exec "$NAME" bash -c 'cd /home/ubuntu/.claude && sha256sum settings.json CLAUDE.md'; }
 if [ "$SCENARIO" != upgrade ]; then
   docker exec -u ubuntu "$NAME" bash -c 'mkdir -p ~/.claude && cd ~/.claude &&
-    printf "%s" "{\"model\":\"opus\",   \"hooks\": {\"Stop\": [{\"hooks\": [{\"type\": \"command\", \"command\": \"true\"}]}]}}" > settings.json &&
+    printf "%s" "{\"model\":\"sonnet\",   \"hooks\": {\"Stop\": [{\"hooks\": [{\"type\": \"command\", \"command\": \"true\"}]}]}}" > settings.json &&
     printf "# My rules\n\n- tabs, not spaces" > CLAUDE.md'
   own_claude > "$WORK/claude-before"
 fi
@@ -515,16 +516,9 @@ expect "dashboard closed" dash_closed
 expect "data kept (.sessions/library.json)" docker exec -u ubuntu "$NAME" test -s /home/ubuntu/agentkennel/.sessions/library.json
 expect "guard hooks removed" test "$(guards)" = 0
 if [ -f "$WORK/claude-before" ]; then
-  # Claude Code itself may have written to settings.json meanwhile (a dialog answered in the terminal)
   own_claude > "$WORK/claude-after" || true
-  diff "$WORK/claude-before" "$WORK/claude-after" || docker exec "$NAME" cat /home/ubuntu/.claude/settings.json
-  expect "~/.claude/CLAUDE.md is byte for byte as before the install" \
-    diff <(grep CLAUDE.md "$WORK/claude-before") <(grep CLAUDE.md "$WORK/claude-after")
-  expect "~/.claude/settings.json: what was there before, and nothing of ours" docker exec "$NAME" python3 -c '
-import json
-t = open("/home/ubuntu/.claude/settings.json").read(); d = json.loads(t)
-assert d["model"] == "opus" and d["hooks"] == {"Stop": [{"hooks": [{"type": "command", "command": "true"}]}]}, d
-assert "agentkennel" not in t.lower(), t'
+  expect "~/.claude/settings.json and CLAUDE.md are byte for byte as before the install" \
+    diff "$WORK/claude-before" "$WORK/claude-after"
 fi
 expect "the user's own tmux session survived" docker exec -u ubuntu "$NAME" tmux has-session -t =mine
 agents_tmux_gone() {
