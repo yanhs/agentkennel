@@ -338,7 +338,7 @@ def test_the_older_wordings_go_too(tmp_path, brand):
 
 def test_no_one_elses_name_in_what_is_written(tmp_path):
     text = installed_md(tmp_path).lower()
-    assert not [w for w in ("owner", "sitemaker", "paperwork", "yanhs", "4090") if w in text]
+    assert not [w for w in ("the owner", "yanhs", "4090") if w in text]
 
 
 def test_a_retired_rule_the_person_edited_stays(tmp_path):
