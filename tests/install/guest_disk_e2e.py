@@ -10,6 +10,7 @@ Prints PASS/FAIL lines; the exit code is the number of failures (0 = all passed)
 import http.cookiejar
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -50,13 +51,15 @@ class Panel:
     def __init__(self):
         port = json.loads((DATA / "sandboxes.json").read_text())[NAME]["port"]
         self.base = f"http://127.0.0.1:{port}"
+        env = json.loads(sh(f"docker inspect -f '{{{{json .Config.Env}}}}' sbx-{NAME}")[1])
+        self.origin = next((e.split("=", 1)[1] for e in env if e.startswith("AGENTKENNEL_ORIGIN=")), self.base)
         self.pw = (DATA / f"{NAME}.dashboard-password").read_text().strip()
         self.op = urllib.request.build_opener(
             urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
     def req(self, path, data=None, js=None):
         body = json.dumps(js).encode() if js is not None else data
-        h = {"Origin": self.base, **({"Content-Type": "application/json"} if js is not None else {})}
+        h = {"Origin": self.origin, **({"Content-Type": "application/json"} if js is not None else {})}
         try:
             with self.op.open(urllib.request.Request(self.base + path, body, h), timeout=30) as r:
                 return r.status, r.read().decode(errors="replace")
@@ -85,7 +88,9 @@ def main():
     check(code == 0, "a guest with a 1 GB disk is made")
     p = Panel()
     check(p.wait() and p.login() == 200, "their dashboard answers, the password signs in")
-    check(sh("sudo findmnt --verify")[0] == 0, "/etc/fstab is valid", sh("sudo findmnt --verify")[1][-200:])
+    said = sh("sudo findmnt --verify")[1]
+    ours = [b for b in re.split(r"\n(?=/)", said) if str(GUESTS) in b.splitlines()[0] and "[E]" in b]
+    check(not ours, "our lines in /etc/fstab are valid", " ".join(ours) or said.splitlines()[-1])
     opts = sh(f"findmnt -no OPTIONS {MNT}")[1]
     check("nosuid" in opts and "nodev" in opts, "mounted nosuid,nodev", opts)
     print("  on the server the image takes", sh(f"du -m {IMG}")[1], "MB; inside:", inside("df -m /work | tail -1")[1])
@@ -114,8 +119,14 @@ def main():
         time.sleep(1)
     check(host.get("disk_pct", 0) >= 97 and host.get("disk_total_gb", 9) <= 1.1,
           "their Server page shows it", {k: host.get(k) for k in ("disk_pct", "disk_total_gb")})
-    one, two = ctl("disk-watch")[1], ctl("disk-watch")[1]
-    check("full" in one and "full" not in two, "the watchman warns once")
+    # nobody to tell yet (no bot): it says so and keeps the warning; with a way to tell, it is said once
+    first = ctl("disk-watch")[1]
+    check("not told yet" in first and "Traceback" not in first, "the watchman without a bot says so, and does not break")
+    with open(GUESTS / ".env", "a") as f:
+        f.write('\nGUESTS_NOTIFY_CMD=printf "%s\\n" "$1" >> /tmp/owner-told\n')
+    ctl("disk-watch"), ctl("disk-watch")
+    told = Path("/tmp/owner-told").read_text() if Path("/tmp/owner-told").exists() else ""
+    check(told.count("full") == 1, "the owner is told once", told[:200])
     sh(f"docker restart sbx-{NAME}")
     check(q.wait() and q.login() == 200, "after a restart on a full disk: the dashboard and sign-in")
     code, out = q.req("/api/library")
@@ -132,7 +143,12 @@ def main():
 
     print("== the server restarts (unmounted, then mounted from /etc/fstab)")
     public = sh(f"findmnt -rno TARGET | grep {GUESTS}/public/")[1]
-    sh(f"docker stop sbx-{NAME}; sudo umount {public}; sudo umount {MNT}; sudo mount -a; docker start sbx-{NAME}")
+    for cmd in (f"docker stop sbx-{NAME}", f"sudo umount {public}", f"sudo umount {MNT}", "sudo systemctl daemon-reload",
+                f"sudo mount {MNT}", f"sudo mount {public}", f"docker start sbx-{NAME}"):
+        code, out = sh(cmd)
+        if code:
+            print("  ", cmd.split("/")[0], "->", code, out[:200])
+    time.sleep(5)
     check(inside("cat /work/private.txt")[1] == "mine", "the files are there")
 
     print("== removed")

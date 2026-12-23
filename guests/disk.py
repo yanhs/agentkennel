@@ -20,6 +20,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
@@ -61,6 +62,19 @@ def fstab_lines(name: str, public_dir: Path) -> List[str]:
     ]
 
 
+def fstab_without(text: str, name: str) -> str:
+    """/etc/fstab without that guest's lines (and their heading)."""
+    mine = (f"{image(name)} ", f"{mount_point(name)}/public ")
+    out: List[str] = []
+    for line in text.splitlines():
+        if line.startswith(mine):
+            if out and out[-1] == FSTAB_TAG:
+                out.pop()
+            continue
+        out.append(line)
+    return "\n".join(out) + ("\n" if text.endswith("\n") else "")
+
+
 def binds(name: str) -> List[str]:
     """docker run arguments: the folders from the guest's disk (in DIRS order)."""
     mnt = mount_point(name)
@@ -94,7 +108,15 @@ class RealOps:
         new = [ln for ln in lines if ln not in have.splitlines()]
         if not new:
             return
-        text = have.rstrip("\n") + "\n" + FSTAB_TAG + "\n" + "\n".join(new) + "\n"
+        self._fstab_write(have.rstrip("\n") + "\n" + FSTAB_TAG + "\n" + "\n".join(new) + "\n")
+
+    def fstab_remove(self, name: str) -> None:
+        have = Path("/etc/fstab").read_text()
+        text = fstab_without(have, name)
+        if text != have:
+            self._fstab_write(text)
+
+    def _fstab_write(self, text: str) -> None:
         tmp = DISKS / ".fstab.new"
         tmp.write_text(text)
         self._run("sudo", "-n", "cp", "/etc/fstab", "/etc/fstab.agentkennel-backup")
@@ -105,6 +127,9 @@ class RealOps:
     def mount(self, path: Path) -> None:
         path.mkdir(parents=True, exist_ok=True)
         self._run("sudo", "-n", "mount", str(path))                 # by its /etc/fstab line
+
+    def umount(self, path: Path) -> None:
+        self._run("sudo", "-n", "umount", str(path))
 
     def is_mounted(self, path: Path) -> bool:
         return os.path.ismount(str(path))
@@ -146,6 +171,16 @@ def create(name: str, public_dir: Path, gb: int = DEFAULT_GB, ops=None,
     return mnt
 
 
+def release(name: str, public_dir: Optional[Path], ops=None) -> None:
+    """The guest is gone: unmount their disk and take it out of /etc/fstab. The image, their
+    files, stays."""
+    ops = ops or RealOps()
+    for path in (public_dir, mount_point(name)):
+        if path and ops.is_mounted(path):
+            ops.umount(path)
+    ops.fstab_remove(name)
+
+
 def copy_tree(src: Path, dst: Path) -> None:
     """Everything of one folder onto the disk (owners, modes, links, hard links kept)."""
     RealOps._run("sudo", "-n", "rsync", "-aHAX", "--numeric-ids", f"{src}/", f"{dst}/")
@@ -185,6 +220,19 @@ def check(guests: Dict[str, Dict], state_path: Path, ops,
     except (OSError, ValueError):
         state = {}
     sent = []
+
+    def owner(text):
+        """Told now, or kept for the next run: a guest must not be told again for it."""
+        try:
+            tell_owner(text)
+            sent.append(text)
+        except Exception as e:  # noqa: BLE001 - no bot yet, or Telegram is down
+            print(f"the owner is not told yet ({e}): {text}", file=sys.stderr)
+            due.append(text)
+
+    waiting, due = state.pop("_owner_due", []), []
+    for text in waiting:
+        owner(text)
     for name, info in sorted(guests.items()):
         st = state.setdefault(name, {"folders": 0, "programs": 0})
         tid = int(info.get("telegram_id") or 0)
@@ -197,9 +245,7 @@ def check(guests: Dict[str, Dict], state_path: Path, ops,
                 f = dict(name=name, used=_gb(used), total=_gb(total), pct=round(pct))
                 if tid:
                     tell_guest(tid, t(key + "_guest", **f))
-                text = t(key + "_owner", **f)
-                tell_owner(text)
-                sent.append(text)
+                owner(t(key + "_owner", **f))
             st["folders"] = lvl
         size = ops.programs_size(name)
         lvl = _level(size, PROGRAMS_WARN, PROGRAMS_HIGH)
@@ -207,10 +253,10 @@ def check(guests: Dict[str, Dict], state_path: Path, ops,
             f = dict(name=name, size=_gb(size), warn=_gb(PROGRAMS_WARN), high=_gb(PROGRAMS_HIGH))
             if tid:
                 tell_guest(tid, t("disk_programs_guest", **f))
-            text = t("disk_programs_owner", **f)
-            tell_owner(text)
-            sent.append(text)
+            owner(t("disk_programs_owner", **f))
         st["programs"] = lvl
+    if due:
+        state["_owner_due"] = due[-20:]
     tmp = Path(state_path).with_suffix(".tmp")
     tmp.write_text(json.dumps(state, indent=1))
     tmp.replace(state_path)

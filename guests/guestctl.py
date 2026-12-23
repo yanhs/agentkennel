@@ -47,6 +47,7 @@ sys.path.insert(0, str(HERE / "turnstile"))
 import guestenv  # noqa: E402
 import disk as guest_disk  # noqa: E402  (a guest's own fixed-size disk)
 import envcompat  # noqa: E402  (on the path via guestenv: AGENTKENNEL_*, then AGENTDECK_*)
+import kept  # noqa: E402  (whose files a removed name still has)
 import powers  # noqa: E402
 import texts  # noqa: E402
 from texts import t as _t  # noqa: E402
@@ -601,6 +602,13 @@ def cmd_add(a) -> int:
     if a.name in reg or book.get(a.name):
         raise SystemExit(f"guest {a.name} already exists")
     _not_a_site(f"sb-{a.name}.{domain()}")
+    old_files = [] if getattr(a, "reuse_files", False) else kept.someone_elses(
+        DATA, a.name, a.tg, lambda n: kept.leftovers(n, _docker))
+    if old_files:
+        raise SystemExit(
+            f"the name {a.name} still has a removed guest's files: {', '.join(old_files)}. Take another "
+            "name, or delete them, or give them to the new guest on purpose: --reuse-files")
+    had_disk = guest_disk.image(a.name).exists()
     used = {v["port"] for v in reg.values()}
     port = next(p for p in range(PORT_BASE + 1, PORT_BASE + 900) if p not in used)
     d = guest_defaults.load(DATA)
@@ -635,6 +643,10 @@ def cmd_add(a) -> int:
     except (subprocess.CalledProcessError, SystemExit, RuntimeError, OSError) as exc:  # the disk too
         book.remove(a.name)
         _docker("rm", "-f", f"sbx-{a.name}", check=False)
+        if disk_gb:
+            _release_disk(a.name, public_key)
+            if not had_disk:                     # made a moment ago, nobody's files are on it
+                guest_disk.image(a.name).unlink(missing_ok=True)
         err = getattr(exc, "stderr", "") or str(exc)
         raise SystemExit(f"failed, rolled back: {err.strip()[:400]}")
     if d["rules"].get("on"):     # Claude-only terminals from the start (rules_lock)
@@ -647,6 +659,7 @@ def cmd_add(a) -> int:
     if disk_gb:
         reg[a.name]["disk_gb"] = disk_gb
     _save_registry(reg)
+    kept.forget(DATA, a.name)
     pw_file = DATA / f"{a.name}.dashboard-password"
     pw_file.write_text(password + "\n")
     pw_file.chmod(0o600)
@@ -655,6 +668,16 @@ def cmd_add(a) -> int:
     if d["claude_mode"] == "owner_key" and not claudekeys.KeyStore(DATA).owner():
         print(json.dumps({"ok": True, "name": a.name, "warning": "no_owner_key"}))
     return 0
+
+
+def _release_disk(name: str, public_key: str) -> bool:
+    try:
+        guest_disk.release(name, Path(PUBLIC_ROOT) / public_key if public_key else None)
+        return True
+    except (RuntimeError, OSError) as e:
+        print(f"warning: {name}'s disk is still mounted ({e}): sudo umount {guest_disk.mount_point(name)}, "
+              "and take its lines out of /etc/fstab", file=sys.stderr)
+        return False
 
 
 def _public_folder(public_key: str) -> Path:
@@ -1066,9 +1089,19 @@ def cmd_simple(a) -> int:
         _docker("rm", "-f", f"sbx-{a.name}", check=False)
         book.remove(a.name)
         reg = _registry()
-        reg.pop(a.name, None)
+        info = reg.pop(a.name, None) or {}
+        if info:
+            kept.remember(DATA, a.name, info)
         _save_registry(reg)
-        print(f"removed sbx-{a.name}; volumes sbx-{a.name}-* kept")
+        (DATA / f"{a.name}.dashboard-password").unlink(missing_ok=True)
+        key = info.get("public_key") or ""
+        if info.get("disk_gb") and _release_disk(a.name, key):
+            print(f"removed sbx-{a.name}; their files are kept in {guest_disk.image(a.name)}, no longer "
+                  "mounted, and the links they shared no longer open. Delete that file to erase them.")
+        else:
+            print(f"removed sbx-{a.name}; volumes sbx-{a.name}-* kept"
+                  + (f"; what they shared by link still opens until you delete {Path(PUBLIC_ROOT) / key}"
+                     if key else ""))
     return 0
 
 
@@ -1425,6 +1458,8 @@ def main(argv=None) -> int:
     add.add_argument("--powers", choices=powers.CHOICES, default="short", help=powers.HELP)
     add.add_argument("--disk-gb", type=int, default=guest_disk.DEFAULT_GB,
                      help="the guest's own disk in GB (0: Docker volumes, no cap)")
+    add.add_argument("--reuse-files", action="store_true",
+                     help="give the new guest what a removed guest of this name left")
     sub.add_parser("list").add_argument("--json", action="store_true")
     lim = sub.add_parser("limit")
     lim.add_argument("name")

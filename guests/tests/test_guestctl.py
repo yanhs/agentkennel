@@ -183,8 +183,9 @@ def test_taking_the_address_down_never_falls_through():
     assert ops.calls[0][1] == "sb-anna.example.test" and "404" in ops.calls[0][2]
 
 
-def test_remove_takes_the_address_down_too(monkeypatch):
+def test_remove_takes_the_address_down_too(monkeypatch, tmp_path):
     """Otherwise sb-<name> keeps pointing at a freed port the next guest may get."""
+    monkeypatch.setattr(gc, "DATA", tmp_path)
     downs = []
     monkeypatch.setattr(gc, "_docker", lambda *a, **k: None)
     monkeypatch.setattr(gc, "_registry", lambda: {"anna": {"port": 18101}})

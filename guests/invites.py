@@ -27,6 +27,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import guestenv  # noqa: E402
+import kept  # noqa: E402
 from texts import t as _t  # noqa: E402
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}$")    # a sandbox name (turnstile's rule)
@@ -165,6 +166,13 @@ class GuestctlProvisioner:
         return True, ""
 
 
+def _docker(*args, check=False):
+    try:
+        return subprocess.run(["docker", *args], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
 Buttons = List[Tuple[str, str]]
 
 
@@ -174,9 +182,11 @@ class Desk:
 
     def __init__(self, book: RequestBook, provisioner, tell_guest: Callable[[int, str], None],
                  info_for: Callable[[str], Optional[Dict]], taken: Callable[[], set],
+                 someone_elses: Callable[[str, str], object] = lambda name, tid: False,
                  log=lambda line: print(line, file=sys.stderr, flush=True)) -> None:
         self.book, self.prov, self.tell_guest = book, provisioner, tell_guest
         self.info_for, self.taken, self.log = info_for, taken, log
+        self.someone_elses = someone_elses       # a removed guest's files are under that name
 
     @staticmethod
     def buttons(tid: str) -> Buttons:
@@ -184,7 +194,7 @@ class Desk:
 
     def choose_name(self, rec: Dict, tid: str) -> str:
         u = (rec.get("username") or "").lower().replace("_", "-")[:31].strip("-")
-        if u and NAME_RE.match(u) and u not in self.taken():
+        if u and NAME_RE.match(u) and u not in self.taken() and not self.someone_elses(u, tid):
             return u
         return f"g{tid}"
 
@@ -304,4 +314,5 @@ def desk_for_admin(owner_id: int, log=lambda line: print(line, file=sys.stderr, 
         return names
 
     return Desk(RequestBook(data / "requests.json"), GuestctlProvisioner(),
-                guest_bot_sender(token), info_for, taken, log=log)
+                guest_bot_sender(token), info_for, taken, someone_elses=lambda name, tid: kept.someone_elses(
+                    data, name, tid, lambda n: kept.leftovers(n, _docker)), log=log)

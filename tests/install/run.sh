@@ -515,8 +515,16 @@ expect "dashboard closed" dash_closed
 expect "data kept (.sessions/library.json)" docker exec -u ubuntu "$NAME" test -s /home/ubuntu/agentkennel/.sessions/library.json
 expect "guard hooks removed" test "$(guards)" = 0
 if [ -f "$WORK/claude-before" ]; then
-  expect "~/.claude/settings.json and CLAUDE.md are byte for byte as before the install" \
-    diff "$WORK/claude-before" <(own_claude)
+  # Claude Code itself may have written to settings.json meanwhile (a dialog answered in the terminal)
+  own_claude > "$WORK/claude-after" || true
+  diff "$WORK/claude-before" "$WORK/claude-after" || docker exec "$NAME" cat /home/ubuntu/.claude/settings.json
+  expect "~/.claude/CLAUDE.md is byte for byte as before the install" \
+    diff <(grep CLAUDE.md "$WORK/claude-before") <(grep CLAUDE.md "$WORK/claude-after")
+  expect "~/.claude/settings.json: what was there before, and nothing of ours" docker exec "$NAME" python3 -c '
+import json
+t = open("/home/ubuntu/.claude/settings.json").read(); d = json.loads(t)
+assert d["model"] == "opus" and d["hooks"] == {"Stop": [{"hooks": [{"type": "command", "command": "true"}]}]}, d
+assert "agentkennel" not in t.lower(), t'
 fi
 expect "the user's own tmux session survived" docker exec -u ubuntu "$NAME" tmux has-session -t =mine
 agents_tmux_gone() {
