@@ -63,16 +63,18 @@ class Handler(BaseHTTPRequestHandler):
 
     def _write_body(self):
         """The JSON object of a same-origin write (the library's CSRF rule), or LibError."""
+        length = int(self.headers.get("Content-Length", 0) or 0)
+        # read before any refusal: a connection closed with the body unread is reset, and the
+        # browser may then see the reset instead of the reason
+        raw = self.rfile.read(length) if 0 < length <= LIB_BODY_MAX else b""
         ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
         if ctype != "application/json":
             raise LibError(415, "Content-Type must be application/json")
         origin = self.headers.get("Origin")
         if origin is not None and not lib_origin_ok(origin, self.headers):
             raise LibError(403, "cross-origin request refused")
-        length = int(self.headers.get("Content-Length", 0) or 0)
         if length > LIB_BODY_MAX:
             raise LibError(413, "body too large")
-        raw = self.rfile.read(length) if length > 0 else b""
         try:
             body = json.loads(raw) if raw.strip() else {}
         except ValueError:
