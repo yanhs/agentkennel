@@ -94,14 +94,16 @@ def upd_settings():
 
 
 def upd_doors():
-    """The command that closes the panel's own ports to this machine's other accounts, "" when
-    they are closed or it can't. An update changes no system services: only install.sh does."""
+    """The panel's own ports, open to this machine's other accounts: (the command that closes
+    them, why it can't). Both "" when they are closed or install.sh didn't set this up. An
+    update changes no system services: only install.sh does."""
     if localnet.run_dir():
-        return ""
+        return "", ""
     d = upd_setup.install_record().get("DIR")
-    if not d or os.path.realpath(d) != os.path.realpath(_HERE) or not localnet.fits(d):
-        return ""
-    return os.path.join(d, "install.sh")
+    if not d or os.path.realpath(d) != os.path.realpath(_HERE):
+        return "", ""
+    why = localnet.no_socket_why(d)
+    return ("", why) if why else (os.path.join(d, "install.sh"), "")
 
 
 def upd_state():
@@ -115,6 +117,7 @@ def upd_state():
     last = upd_files.read(upd_path(upd_files.LAST), None)
     if isinstance(last, dict) and last.get("todo") and upd_setup.recorded_at() > (last.get("finished") or 0):
         last = {**last, "todo": [t for t in last["todo"] if not t.startswith("install.sh changed")]}    # done since
+    doors, doors_stay = upd_doors()
     d = {"kind": kind, "current": cur, "running": RUNNING_VERSION,
          "latest": latest, "tag": cache.get("tag"), "available": available,
          "patch": available and upd_versions.is_patch(cur, latest),
@@ -122,7 +125,7 @@ def upd_state():
          "checked_at": cache.get("checked_at"), "error": cache.get("error") or "",
          "auto": bool(upd_settings().get("auto_patch")),
          "pending": upd_files.read(upd_path(upd_files.PENDING), None),
-         "job": upd_job(), "doors": upd_doors(),
+         "job": upd_job(), "doors": doors, "doors_stay": doors_stay,
          "last": last if isinstance(last, dict) and not last.get("seen") else None}
     if kind == "docker":
         d["command"] = UPD_DOCKER_CMD

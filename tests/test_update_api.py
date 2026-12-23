@@ -257,7 +257,14 @@ def test_an_install_with_the_doors_open_says_which_command_closes_them(U, monkey
     assert U.upd_state()["doors"] == ""                      # not install.sh's: it can't help
     rec["DIR"] = str(tmp_path / ("x" * 90))
     monkeypatch.setattr(U, "_HERE", rec["DIR"])
-    assert U.upd_state()["doors"] == ""                      # no socket fits there: neither can it
+    s = U.upd_state()                                        # no socket fits there: install.sh can't
+    assert s["doors"] == "" and s["doors_stay"] == "its folder's path is too long"      # but it is said
+    rec["DIR"] = str(tmp_path / "my agents")
+    monkeypatch.setattr(U, "_HERE", rec["DIR"])
+    assert U.upd_state()["doors_stay"] == "its folder's path has a space in it"
+    rec["DIR"] = str(tmp_path)
+    monkeypatch.setattr(U, "_HERE", rec["DIR"])
+    assert U.upd_state()["doors_stay"] == ""
 
 
 def test_install_sh_run_since_the_update_is_not_asked_for_again(U, monkeypatch):

@@ -241,6 +241,36 @@ def test_open_doors_are_named_until_install_sh_runs_again(browser, site):
         ctx.close()
 
 
+def test_ports_that_install_sh_cannot_close_stay_named(browser, site):
+    """In a long path or one with a space the ports stay open after install.sh too. Somebody who
+    did as told must not see the warning go and take the terminals for closed."""
+    why = "its folder's path has a space in it"
+    quiet = {**BASE, "available": False, "notes": [], "doors": "", "doors_stay": why}
+    last = {"state": "done", "from": "2.10.1", "to": "2.11.0", "notes": [], "steps": [], "todo": []}
+    said = "Other accounts on this machine can reach your terminals"
+    for state in (quiet, {**quiet, "last": last}, {**quiet, "error": "no network"}):
+        ctx, pg = open_page(browser, site, Api(state))
+        try:
+            pg.wait_for_selector("#updLine:visible")
+            assert "ports are open" in pg.inner_text("#updLine")
+            assert "bad" in pg.get_attribute("#updLine", "class")
+            assert pg.eval_on_selector("#updLine", "e => e.scrollWidth <= e.clientWidth")      # not cut
+            pg.click("#updLine")
+            msg = pg.inner_text("#updMsg")
+            assert said in msg and why in msg and "install.sh can't" in msg
+            assert "once more" not in msg                       # it would not help
+        finally:
+            ctx.close()
+    failed = {**last, "state": "failed", "step": "backup", "error": "no space"}
+    for state in ({**quiet, "available": True}, {**quiet, "last": failed}):      # other news in the line
+        ctx, pg = open_page(browser, site, Api(state))
+        try:
+            pg.click("#updLine")
+            assert said in pg.inner_text("#updMsg")
+        finally:
+            ctx.close()
+
+
 def test_a_wrapped_line_of_the_changelog_stays_in_its_paragraph(browser, site):
     notes = [{"version": "2.8.0", "title": "", "body": "Intro line one\nand two.\n\n- A **point\n  that** goes\n  on.\n- Next.\n### Head\nLast."}]
     ctx, pg = open_page(browser, site, Api({**BASE, "notes": notes}))

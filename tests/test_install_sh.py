@@ -1427,3 +1427,22 @@ def test_uninstall_after_an_upgrade_finds_the_tmux_server_from_the_old_record(bo
     r = box.run("--uninstall --yes")
     assert r.returncode == 0, out_of(r)
     assert tmux_calls(box) == [f"tmux-env TMUX_TMPDIR={d}/.sessions/tmux kill-server"]
+
+
+@pytest.mark.parametrize("name, why", [
+    ("my agents", "has a space in it"), ("x" * 90, "is too long"),
+    ("\u0430" * 40, "is too long"),                   # 40 letters, 80 bytes: a socket's limit is in bytes
+    ("agentkennel", "")])
+def test_the_end_of_the_install_says_when_the_ports_stay_open(box, name, why):
+    d = "/home/someone/projects/" + name
+    r = box.lib("ports_note; echo \"run=[$(run_dir)]\"", AGENTKENNEL_DIR=d, LC_ALL="C.UTF-8")
+    out = r.stdout + r.stderr
+    if why:
+        assert "run=[]" in out and "other accounts on this machine can reach your terminals" in out and why in out
+    else:
+        assert f"run=[{d}/.sessions/run]" in out and "other accounts" not in out
+
+
+def test_the_install_ends_with_the_ports_note():
+    body = (ROOT / "install.sh").read_text().split("\nfinish() {", 1)[1].split("\n}\n", 1)[0]
+    assert "ports_note" in body

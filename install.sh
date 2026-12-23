@@ -310,10 +310,20 @@ sd_env_both() {
 # The sockets' folder, or nothing where a socket can't be: its path may have about 100
 # characters, and the Caddyfile can't take one with a space. Then: 127.0.0.1 ports, as before.
 run_dir() {
-  local r="$AGENTKENNEL_DIR/$RUN_SUBDIR"
-  [ "${#r}" -le 90 ] || return 0
-  case "$r" in *[[:space:]]*) return 0 ;; esac
-  printf '%s\n' "$r"
+  [ -n "$(ports_why)" ] || printf '%s\n' "$AGENTKENNEL_DIR/$RUN_SUBDIR"
+}
+
+ports_why() {   # why no socket can be there, "" when one can (localnet.no_socket_why)
+  local LC_ALL=C r="$AGENTKENNEL_DIR/$RUN_SUBDIR"       # C: the limit is in bytes, not letters
+  if [ "${#r}" -gt 90 ]; then echo "its folder's path is too long"; return; fi
+  case "$r" in *[[:space:]]*) echo "its folder's path has a space in it" ;; esac
+}
+
+ports_note() {  # the end of an install that couldn't close them
+  local why; why="$(ports_why)"
+  [ -n "$why" ] || return 0
+  warn "other accounts on this machine can reach your terminals: $why."
+  warn "Install AgentKennel in a folder with a short path and no spaces to close them."
 }
 
 unit_service_common() {
@@ -1326,6 +1336,7 @@ finish() {
     say "  @BotFather there — the installer never handles the token."
   fi
   guests_note
+  AGENTKENNEL_DIR="$DIR" ports_note
   echo
   say "Agents run as $(id -un) with full access to this machine (sudo included)."
   say "Status: systemctl status 'agentkennel-*' · logs: journalctl -u agentkennel-status -f"

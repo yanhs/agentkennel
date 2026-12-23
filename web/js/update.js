@@ -32,13 +32,13 @@
     if (!d || d.kind === 'off') return null;
     if (d.job) return d.job.state === 'lost' ? ['Update to v' + d.job.to + ' stopped', 'bad']
                                              : ['Updating to v' + d.job.to + '…', 'run'];
-    if (d.last && d.last.state === 'done' && d.doors) return ['Run install.sh again', 'bad'];
+    const open = d.doors ? ['Run install.sh again', 'bad'] : d.doors_stay ? ['Local ports are open', 'bad'] : null;
+    if (d.last && d.last.state === 'done' && open) return open;
     if (d.last) return d.last.state === 'done' ? ['Updated to v' + d.last.to, 'good']
                                                : ['Update to v' + d.last.to + ' failed', 'bad'];
     if (d.pending) return ['Update to ' + d.pending.tag + ' waits for idle agents', 'run'];
     if (d.available) return ['Update available: v' + d.latest, ''];
-    if (d.doors) return ['Run install.sh again', 'bad'];
-    return null;
+    return open;
   }
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
@@ -93,6 +93,9 @@
   // that made the update may not know that, so its "to finish" gives way to the reason.
   const doorsLine = cmd => 'Run ' + cmd + ' once more (it may ask for your sudo password): until you do, ' +
     'other accounts on this machine can reach your terminals.';
+  // where install.sh can't close them either, the warning stays
+  const doorsStay = why => 'Other accounts on this machine can reach your terminals, and install.sh can\'t change that here: ' +
+    why + '. Install AgentKennel in a folder with a short path and no spaces to close them.';
   function todoLine(d) {
     const todo = ((d.last && d.last.todo) || []).filter(t => !(d.doors && t.startsWith('install.sh changed')));
     if (d.doors) todo.unshift(doorsLine(d.doors));
@@ -100,6 +103,12 @@
   }
 
   function message(d) {
+    const [m, cls] = news(d);
+    if (!d.doors_stay || d.job) return [m, cls];
+    return [(m ? m + ' ' : '') + doorsStay(d.doors_stay), m && cls !== 'good' ? cls : 'bad'];
+  }
+
+  function news(d) {
     const j = d.job, last = d.last;
     if (j && j.state === 'lost') return [j.error || 'The update stopped.', 'bad'];
     if (j) return ['Updating: ' + (j.step || 'starting') + '. The panel restarts by itself; your terminals keep running.', 'warn'];

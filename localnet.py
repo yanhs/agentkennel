@@ -28,10 +28,13 @@ def run_dir():
     return Path(d) if d else None
 
 
-def fits(install_dir) -> bool:
-    """A socket can be in that install's folder (install.sh's run_dir has the same rule)."""
+def no_socket_why(install_dir) -> str:
+    """Why no socket can be in that install's folder, "" when one can (install.sh's ports_why
+    has the same rule and the same words)."""
     r = os.path.join(str(install_dir), ".sessions", "run")
-    return len(os.fsencode(r)) <= 90 and not any(c.isspace() for c in r)
+    if len(os.fsencode(r)) > 90:
+        return "its folder's path is too long"
+    return "its folder's path has a space in it" if any(c.isspace() for c in r) else ""
 
 
 def make_run_dir(d: Path) -> Path:

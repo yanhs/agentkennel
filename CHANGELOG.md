@@ -9,15 +9,19 @@ All notable changes to AgentKennel (formerly AgentDeck). Newest first.
   `127.0.0.1` without a login of their own: any other account on the server could open a shell as you. They now use
   sockets in a folder only your user can enter. The Update button can't change system services, so the panel shows this
   until `install.sh` has run. Your terminals, sign-in and settings stay. Docker is not affected. An install in a very long path, or one
-  with a space, keeps the ports: see the [threat model](docs/threat-model.md).
+  with a space, keeps the ports open even after `install.sh`; the panel and the installer say so, and why. See the
+  [threat model](docs/threat-model.md).
 - **"Back in a minute" instead of an empty error page** while the panel restarts for an update or goes back to the
-  version before. The page opens the panel by itself.
+  version before. The page opens the panel by itself. While updating to this release you may still see the old error
+  page once: Caddy gets the new page with `install.sh`.
 - **An update cut off half way** (the server restarted, or the process was killed) is finished or taken back by itself
   within a few minutes. Before, a new version that didn't start stayed in place after a restart, and every later update
   was refused with "an update is running already". If you are in that state now, run the install command
   from the README once more (`install.sh` inside the folder keeps the version it finds there).
 - When a new version doesn't answer, the panel says so in plain words, not `URLError`.
 - The "What changed" window keeps a wrapped line in its paragraph.
+- **Known issue:** after a stuck update is freed with the README's command, the panel may say once that the update
+  failed, although the new version runs.
 
 ## v2.10.1 — The installer leaves your other Claude Code sessions alone, and the uninstall leaves nothing behind
 
