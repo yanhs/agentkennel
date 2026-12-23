@@ -556,7 +556,7 @@ def _plain(name) -> str:
 def session_name(e, entries) -> str:
     """The name Claude gets with --name: the terminal's name on the dashboard, so that
     other agents address it by it (SendMessage) and Claude does not title it with its
-    first question (CEO 21.12.2026). Cleaned, at most NAME_MAX characters; when another
+    first question (owner 21.12.2026). Cleaned, at most NAME_MAX characters; when another
     terminal has the same name, both get their code, so a message never lands on the
     wrong one. "" when the name is empty."""
     own = _plain(e.get("name"))[:NAME_MAX].strip()

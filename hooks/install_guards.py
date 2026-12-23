@@ -12,8 +12,13 @@ The hooks block comes from hooks/settings.example.json (one source), with
 everything else in the file: other keys, and every hook that is not one of ours. A file
 that is not valid JSON is left untouched (with a warning) — never overwritten.
 
+~/.claude is read by every Claude Code session of the user, so each command first looks for
+AGENTKENNEL_SESSION, which only the panel's terminals have: in any other session the hooks do
+nothing (--everywhere leaves that check out; the Docker image uses it, it has no other sessions).
+
   install_guards.py                          install into ~/.claude/settings.json
-  install_guards.py --remove                 take them out again
+  install_guards.py --remove                 take them out again; with --claude-md also the
+                                             rules written there (remove_guards.py)
   install_guards.py --check                  exit 0 if installed, 1 if not
   --settings PATH        settings file (default ~/.claude/settings.json)
   --hooks-dir DIR        where the guard scripts live (default: this folder)
@@ -25,6 +30,9 @@ that is not valid JSON is left untouched (with a warning) — never overwritten.
   --services-dir PATH    with --claude-md: the services rule (programs that outlive a
                          terminal go there); appended once to an existing CLAUDE.md too
 
+  --backup-dir DIR       keep the files as they were before the first install there, and with
+                         --remove put them back byte for byte when nothing else changed
+  --everywhere           the hooks act in every session, not only in the panel's terminals
   --workdir DIR          the agents' work folder (default: the parent of --services-dir)
 
 The safety guards (2.0.1): guard_kill.py (signals only to your own process tree),
@@ -41,12 +49,15 @@ import argparse
 import json
 import os
 import shlex
+import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 from claude_md import CLAUDE_MD, OWN_BLOCKS, OWN_HEADERS, SERVICES_MARK, SERVICES_MD, has_mark  # noqa: E402
+from remove_guards import (backup_once, remove_rules, same_settings, strip_ours,  # noqa: E402,F401
+                           take_out)
 from retired_rules import refreshed  # noqa: E402
 
 REPO = os.path.dirname(HERE)
@@ -54,13 +65,16 @@ GUARDS = ("guard_task_board.py", "guard_dont_stop.py", "hold_on_timer.py",
           "guard_kill.py", "guard_email.py", "guard_secrets.py")
 
 PLACEHOLDER = "/path/to/agentkennel/hooks"     # in settings.example.json
+ONLY_OURS = '[ -z "$AGENTKENNEL_SESSION" ] || '     # another session: nothing runs, exit 0
 
 
-def template(hooks_dir: str, tracker_state: str, skip=()) -> dict:
+def template(hooks_dir: str, tracker_state: str, skip=(), everywhere=False) -> dict:
     """The example's hooks with real paths; guards named in `skip` left out."""
     with open(os.path.join(HERE, "settings.example.json")) as f:
         hooks = json.load(f)["hooks"]
     prefix = f"TRACKER_STATE={shlex.quote(tracker_state)} " if tracker_state else ""
+    if not everywhere:
+        prefix = ONLY_OURS + prefix
     out = {}
     for event, groups in hooks.items():
         for g in groups:
@@ -89,30 +103,6 @@ def present_in_project(workdir: str, hooks_dir: str) -> set:
                     if g in cmd and os.path.join(hooks_dir, g) not in cmd:
                         found.add(g)
     return found
-
-
-def is_ours(cmd: str, hooks_dir: str) -> bool:
-    return any(os.path.join(hooks_dir, g) in (cmd or "") for g in GUARDS)
-
-
-def strip_ours(hooks: dict, hooks_dir: str) -> dict:
-    out = {}
-    for event, groups in hooks.items():
-        if not isinstance(groups, list):
-            out[event] = groups
-            continue
-        kept = []
-        for g in groups:
-            if not isinstance(g, dict) or not isinstance(g.get("hooks"), list):
-                kept.append(g)
-                continue
-            hs = [h for h in g["hooks"]
-                  if not (isinstance(h, dict) and is_ours(h.get("command", ""), hooks_dir))]
-            if hs:
-                kept.append(dict(g, hooks=hs))
-        if kept:
-            out[event] = kept
-    return out
 
 
 def load(path: str):
@@ -149,12 +139,20 @@ def installed(data: dict, hooks_dir: str, skip=()) -> bool:
     return True
 
 
+def _text(path: str) -> str:
+    with open(path, encoding="utf-8", newline="") as f:
+        return f.read()
+
+
 def write_json(path: str, data: dict) -> None:
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    path = os.path.realpath(path)                  # a link (dotfiles) stays a link
     tmp = path + ".agentkennel-tmp"
-    with open(tmp, "w") as f:
-        json.dump(data, f, indent=2)
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
         f.write("\n")
+    if os.path.exists(path):
+        shutil.copymode(path, tmp)
     os.replace(tmp, path)
 
 
@@ -167,6 +165,8 @@ def main(argv=None) -> int:
     ap.add_argument("--tracker", default=os.path.join(REPO, "tasks-dashboard", "tracker.py"))
     ap.add_argument("--services-dir", default="")
     ap.add_argument("--workdir", default="")
+    ap.add_argument("--backup-dir", default="")
+    ap.add_argument("--everywhere", action="store_true")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--remove", action="store_true")
     mode.add_argument("--check", action="store_true")
@@ -175,6 +175,8 @@ def main(argv=None) -> int:
     workdir = a.workdir or (os.path.dirname(a.services_dir.rstrip("/")) if a.services_dir else "")
     skip = present_in_project(workdir, hooks_dir)
 
+    if a.remove:
+        return take_out(a.settings, a.claude_md, hooks_dir, GUARDS, a.backup_dir)
     data, ok = load(a.settings)
     if a.check:
         return 0 if ok and installed(data, hooks_dir, skip) else 1
@@ -183,45 +185,46 @@ def main(argv=None) -> int:
               file=sys.stderr)
         return 0
 
+    if a.backup_dir:
+        backup_once(a.backup_dir, a.settings, a.claude_md, hooks_dir, GUARDS)
     had_file = os.path.exists(a.settings)
-    hooks = strip_ours(data.get("hooks") or {}, hooks_dir)
-    if not a.remove:
-        for event, groups in template(hooks_dir, a.tracker_state, skip).items():
-            hooks.setdefault(event, []).extend(groups)
-        for g in sorted(skip):
-            print(f"[agentkennel] {g}: {workdir}/.claude already runs one; not added again")
+    hooks = strip_ours(data.get("hooks") or {}, hooks_dir, GUARDS)
+    for event, groups in template(hooks_dir, a.tracker_state, skip, a.everywhere).items():
+        hooks.setdefault(event, []).extend(groups)
+    for g in sorted(skip):
+        print(f"[agentkennel] {g}: {workdir}/.claude already runs one; not added again")
     new = dict(data)
     if hooks:
         new["hooks"] = hooks
     else:
         new.pop("hooks", None)
-    if new != data or (not had_file and not a.remove):
+    if new != data or not had_file:
         write_json(a.settings, new)
 
-    if a.claude_md and not a.remove and not os.path.exists(a.claude_md):
+    if a.claude_md and not os.path.exists(a.claude_md):
         os.makedirs(os.path.dirname(a.claude_md) or ".", exist_ok=True)
-        with open(a.claude_md, "w") as f:
+        with open(a.claude_md, "w", encoding="utf-8", newline="") as f:
             f.write(CLAUDE_MD.format(tracker=a.tracker))
-    if a.claude_md and not a.remove and os.path.exists(a.claude_md):
+    if a.claude_md and os.path.exists(a.claude_md):
         # once, and only into the file AgentKennel wrote — a person's own CLAUDE.md is theirs
-        text = open(a.claude_md).read()
+        text = _text(a.claude_md)
         if text.startswith(OWN_HEADERS):
             fixed = refreshed(text)
             if fixed != text:
-                with open(a.claude_md, "w") as f:
+                with open(a.claude_md, "w", encoding="utf-8", newline="") as f:
                     f.write(fixed)
         for mark, block in OWN_BLOCKS:
-            text = open(a.claude_md).read()
+            text = _text(a.claude_md)
             if text.startswith(OWN_HEADERS) and not has_mark(text, mark):
-                with open(a.claude_md, "a") as f:
+                with open(a.claude_md, "a", encoding="utf-8", newline="") as f:
                     f.write(("\n" if not text.endswith("\n\n") else "")
                             + block.format(mark=mark))
-    if a.claude_md and a.services_dir and not a.remove:
+    if a.claude_md and a.services_dir:
         # once, also into the user's own CLAUDE.md (keep the mark line to opt out)
-        text = open(a.claude_md).read() if os.path.exists(a.claude_md) else ""
+        text = _text(a.claude_md) if os.path.exists(a.claude_md) else ""
         if not has_mark(text, SERVICES_MARK):
             block = SERVICES_MD.format(mark=SERVICES_MARK, dir=a.services_dir.rstrip("/"))
-            with open(a.claude_md, "a") as f:
+            with open(a.claude_md, "a", encoding="utf-8", newline="") as f:
                 f.write(("\n" if text and not text.endswith("\n\n") else "") + block)
     return 0
 

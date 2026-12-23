@@ -30,10 +30,10 @@ def test_modes_constant():
 
 
 def test_old_record_reads_as_owner_sub_and_stays_untouched(book):
-    book.path.write_text(json.dumps({"guests": {"oleg": {
+    book.path.write_text(json.dumps({"guests": {"boris": {
         "pass_sha256": "x", "week_limit": 70, "five_hour_limit": 10, "enabled": True}}}))
     before = book.path.read_bytes()
-    g = book.get("oleg")
+    g = book.get("boris")
     assert g.claude == OLD_DEFAULT
     assert book.path.read_bytes() == before
 
@@ -57,8 +57,8 @@ def test_invalid_stored_block_reads_as_default(book):
 
 
 def test_record_without_claude_has_no_error(book):
-    book.path.write_text(json.dumps({"guests": {"oleg": {"pass_sha256": "x", "week_limit": 70}}}))
-    g = book.get("oleg")
+    book.path.write_text(json.dumps({"guests": {"boris": {"pass_sha256": "x", "week_limit": 70}}}))
+    g = book.get("boris")
     assert g.claude_error is None and g.claude["mode"] == "owner_sub"
 
 

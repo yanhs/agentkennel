@@ -330,7 +330,7 @@ def test_pane_command_never_runs_the_topic_name(tmp_path):
     assert cmd.count("pwned") == 1
 
 
-# The session's name is the terminal's name on the dashboard (CEO 21.12.2026): other agents
+# The session's name is the terminal's name on the dashboard (owner 21.12.2026): other agents
 # address it by that name (SendMessage), and Claude's own title of the first question read
 # like a claim ("MIT license for ..."). Only --name is added: model and effort stay unset.
 

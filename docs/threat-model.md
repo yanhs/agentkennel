@@ -47,6 +47,17 @@ file here". This is the likeliest way things go wrong.
 - **Better:** keep on the server only the keys the work needs. Use the Docker sandbox, or make
   agents ask ([`AGENTKENNEL_PERMISSIONS=ask`](configuration.md)). Keep backups the server can't delete.
 
+### Another account on the same server
+
+Someone else with a login there, or a website on it that was broken into and runs as its own user.
+
+- **Stops them:** file permissions, for your files.
+- **Doesn't:** the login page is in Caddy. Behind it the browser terminals (port 3031) and the
+  dashboard's API (3011) listen on `127.0.0.1` without a login of their own, so any program on the
+  server that can open a local connection can reach a shell as your user.
+- **So:** give AgentKennel a server of its own, with no other people's accounts and no public sites
+  that run as other users. The Docker sandbox publishes only the page with the login.
+
 ### A guest
 
 Someone you gave an agent of their own ([Guests](../guests/README.md)).
@@ -62,10 +73,11 @@ Someone you gave an agent of their own ([Guests](../guests/README.md)).
 ### The code you install
 
 - **Stops some of it:** the installer takes the latest release, not the branch being worked on, and
-  checks ttyd and Caddy against checksums written in the repository. Node.js comes from
+  checks ttyd and Caddy against checksums written in the repository: that catches a swapped or
+  damaged download of those two. Node.js comes from
   NodeSource's signed packages and Claude Code from npm.
 - **Doesn't:** the installer script itself comes from GitHub over HTTPS and isn't signed. Whoever
-  controls the GitHub account controls it. Read it first: the install command saves it to a file.
+  controls the GitHub account controls it, the checksums included. Read it first: the install command saves it to a file.
 
 ## Not covered
 

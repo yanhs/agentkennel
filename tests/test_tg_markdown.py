@@ -1,4 +1,4 @@
-"""Claude's markdown in Telegram (CEO 23.12.2026): the answer's own bold, lists, code; a table
+"""Claude's markdown in Telegram (owner 23.12.2026): the answer's own bold, lists, code; a table
 preformatted; half-written markup shown as it is; nothing lost when the screen is too short."""
 import html as _html
 import random

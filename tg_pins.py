@@ -6,7 +6,7 @@ that terminal — no /use, no Reply (owner 21.12.2026, a bot for the CEO agent).
 
 The registry is .sessions/tg_pinned.json next to the library, with no secrets in it:
 
-    {"0a0b0c0d": {"env_file": "/home/ubuntu/.own-bot.env", "token_var": "CEO_BOT_TOKEN"}}
+    {"aaaa1111": {"env_file": "/home/you/.my-bot.env", "token_var": "MY_BOT_TOKEN"}}
 
 The token stays in the env file the owner saved (mode 600); it is read when needed and
 never printed or logged. tg_tell.py sends a pinned terminal's notices through its bot

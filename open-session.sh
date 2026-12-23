@@ -1,6 +1,6 @@
 #!/bin/bash
 # One ttyd for every topic-session (PM2 app "sessions"):
-#   ttyd -W -a -O -i lo -p 3031 --base-path /sess bash /home/ubuntu/pr/terminal/open-session.sh
+#   ttyd -W -a -O -i lo -p 3031 --base-path /sess bash ~/agentkennel/open-session.sh
 # The page /sess/?arg=<id> runs `open-session.sh <id>` (ttyd -a passes the URL's
 # ?arg= values as arguments). So "$@" is untrusted: exactly one 8-hex id (or
 # the literal `shell`, see below) is accepted here, then library_cli.py checks it is in the registry, not

@@ -1077,8 +1077,9 @@ install_guards() {
   python3 "$DIR/hooks/install_guards.py" --settings "$HOME/.claude/settings.json" \
     --hooks-dir "$DIR/hooks" --tracker-state "$DIR/.sessions/tasks-state.json" \
     --claude-md "$HOME/.claude/CLAUDE.md" --tracker "$DIR/tasks-dashboard/tracker.py" \
-    --services-dir "$WORKDIR/.services"
-  say "guard hooks: on in ~/.claude/settings.json (task board before edits, no silent mid-task stop)"
+    --services-dir "$WORKDIR/.services" --backup-dir "$(dirname "$CONF_FILE")/claude-before"
+  say "written to ~/.claude: hooks in settings.json (they act only in the panel's terminals) and rules in CLAUDE.md"
+  say "(every Claude Code session of yours reads that CLAUDE.md; --uninstall takes both out again)"
 }
 
 # An install before v2.1.0 has the same services as agentdeck-* units: stop and disable
@@ -1335,10 +1336,17 @@ uninstall() {
         say "stopped the agents' tmux server ($tdir)"
       fi ;;
   esac
-  if [ -n "$dir" ] && [ -f "$dir/hooks/install_guards.py" ] && [ -f "$HOME/.claude/settings.json" ]; then
-    python3 "$dir/hooks/install_guards.py" --settings "$HOME/.claude/settings.json" \
-      --hooks-dir "$dir/hooks" --remove >/dev/null || true
-    say "guard hooks removed from ~/.claude/settings.json"
+  local args=()
+  if [ -n "$dir" ] && [ -f "$dir/hooks/install_guards.py" ] && [ -d "$HOME/.claude" ]; then
+    if [ -f "$dir/hooks/remove_guards.py" ]; then       # from v2.10.1: CLAUDE.md too
+      args=(--claude-md "$HOME/.claude/CLAUDE.md" --backup-dir "$(dirname "$CONF_FILE")/claude-before")
+    fi
+    if python3 "$dir/hooks/install_guards.py" --settings "$HOME/.claude/settings.json" \
+      --hooks-dir "$dir/hooks" --remove "${args[@]}"; then
+      say "taken out of ~/.claude: the hooks in settings.json${args:+ and the rules in CLAUDE.md}"
+    else
+      warn "could not take the hooks out of ~/.claude/settings.json; look for $dir/hooks in it"
+    fi
   fi
   if [ "$PURGE" = 1 ]; then
     step "Deleting AgentKennel's files"

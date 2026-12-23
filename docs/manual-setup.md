@@ -127,14 +127,16 @@ also finds pending timers by itself, for as long as they wait; the hook only add
   tasks this session created or moved count, and it never blocks more than twice in a row.
 
 The three safety guards are described in the README's
-[Safety](../README.md#-safety-what-agents-never-do-without-you) section.
+[Safety](../README.md#-safety-the-rules-and-the-seat-belt) section.
 
 **Where they go.** In Docker the container start merges the hooks into the agents'
 `~/.claude/settings.json` (your other settings and hooks are kept) and writes a short
 default `~/.claude/CLAUDE.md` if there is none; `install.sh` does the same in your own
-`~/.claude` (`--uninstall` takes them out again). With `./start.sh` they would go into
-your own `~/.claude/settings.json`, which every Claude Code session on the machine reads,
-so `start.sh` only prints a hint; run `AGENTKENNEL_GUARDS=1 ./start.sh` (or
+`~/.claude`, which every Claude Code session of yours reads. There each hook first looks for
+`AGENTKENNEL_SESSION`, which only AgentKennel's terminals have, and does nothing in any other
+session (`install_guards.py --everywhere` leaves that check out). `--uninstall` takes the hooks and
+the rules out again; files nobody changed since are put back as they were, byte for byte.
+`./start.sh` only prints a hint; run `AGENTKENNEL_GUARDS=1 ./start.sh` (or
 `python3 hooks/install_guards.py`) to install them, `python3 hooks/install_guards.py
 --remove` to take them out. Or copy the `hooks` block from `hooks/settings.example.json`
 into one project's `.claude/settings.json` and replace `/path/to/agentkennel` with where you

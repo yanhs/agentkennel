@@ -39,7 +39,7 @@ for range in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/1
              127.0.0.0/8 0.0.0.0/8 224.0.0.0/4 240.0.0.0/4; do
   iptables -A SBX-FWD -d "$range" -j DROP
 done
-# outgoing mail (port 25) from a sandbox: dropped (CEO + owner, 21.12.2026) — spam from the
+# outgoing mail (port 25) from a sandbox: dropped (owner, 21.12.2026) — spam from the
 # server's address would land abuse reports on the provider and could get the server blocked;
 # a guest who needs mail uses a provider's submission port (587/465, with a login)
 iptables -A SBX-FWD -p tcp --dport 25 -j DROP

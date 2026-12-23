@@ -3,7 +3,7 @@
 An update puts today's wording in place of an old one, and takes out the two that are no longer
 written (websites, small files). Only the exact text is touched: a block a person edited is theirs.
 """
-from claude_md import DEV_MARK, DEV_MD, LINKS_MARK, LINKS_MD, TDD_MARK, TDD_MD
+from claude_md import CLAUDE_MD, DEV_MARK, DEV_MD, LINKS_MARK, LINKS_MD, TDD_MARK, TDD_MD
 
 OLD_TDD_MD = """\
 {mark}
@@ -79,6 +79,44 @@ it: no period, bracket, quote or more text (chat apps glue the next character to
 address and the link stops opening). Several links: one per line, all at the very end.
 """
 
+# up to v2.10.0: the rules did not say that they are for the panel's terminals only
+V2100_BASE_MD = """\
+# Working rules (AgentKennel)
+
+## Put multi-step work on the task board
+Anything beyond a one-line change goes on the board BEFORE you start:
+
+    python3 {tracker} add-task <id> --title "..." --agent "claude"
+    python3 {tracker} add-item <id> "step"          # one per step
+    python3 {tracker} set-task <id> active
+
+Move the steps AS YOU GO, not at the end:
+
+    python3 {tracker} set <id> <item_index> active|done|blocked --note "..."
+
+When everything is done: `python3 {tracker} set-task <id> done`.
+A genuinely trivial edit: run `NO_BOARD=1 true` instead (the edit guard then stands down).
+
+## Do not stop in the middle of a task
+While your task is active on the board, do not end a turn with "continuing..." and
+nothing scheduled. Leave something that brings you back: a background command
+(run_in_background), a timer (ScheduleWakeup / CronCreate), a Monitor or a sub-agent.
+Otherwise close or park the task on the board.
+"""
+V2100_SERVICES_MD = """\
+{mark}
+## Programs that must keep running: make them services
+A terminal is unloaded when idle and what it started dies with it (&, nohup, tmux).
+A tunnel, a site's server, a bot: put its command in {dir}/<name>.sh
+(name: a-z 0-9 - _), in the foreground (`exec <program>`, no &, no daemon mode).
+The keeper starts it in seconds, restarts it if it crashes, logs to <name>.log.
+State: `curl -s localhost:9876/status`; `curl -X POST localhost:9876/stop/<name>`
+(also start, restart). Delete the file to remove it. At most 10 services.
+When you add, stop or remove a service, tell the user in one line what and why.
+"""
+BASE_WAS, SERVICES_WAS = (V2100_BASE_MD,), (V2100_SERVICES_MD,)
+_OLD_TOP = "# Working rules (AgentKennel)\n\n## Put multi-step work on the task board\n"
+
 _WEB, _FILES = "<!-- agentkennel-web -->", "<!-- agentkennel-small-files -->"
 # (mark, the text it had, what stands there now)
 REPLACED = ((TDD_MARK, OLD_TDD_MD, TDD_MD), (TDD_MARK, V290_TDD_MD, TDD_MD),
@@ -88,6 +126,8 @@ REPLACED = ((TDD_MARK, OLD_TDD_MD, TDD_MD), (TDD_MARK, V290_TDD_MD, TDD_MD),
 
 
 def refreshed(text: str) -> str:
+    if text.startswith(_OLD_TOP):
+        text = CLAUDE_MD[:CLAUDE_MD.index("## Put")] + text[text.index("## Put"):]
     for mark, was, now in REPLACED:
         for m in (mark, mark.replace("<!-- agentkennel-", "<!-- agentdeck-", 1)):
             old = was.format(mark=m)

@@ -4,7 +4,7 @@ The sandbox keeps only a hash of its dashboard password (/app/.sessions/.dashpas
 the bot keeps the password it handed out (turnstile/data/<name>.dashboard-password).
 Owner, 06.11.2026: /web changes nothing — it sends the bot's password while that is
 the one in force, and says "you set your own" when it isn't (it can't be read back
-from a hash); /newpassword puts a new one in and sends it (Lena could not get in).
+from a hash); /newpassword puts a new one in and sends it (a guest could not get in).
 Every docker call goes through a fake here: no real sandbox is touched."""
 import importlib
 import os

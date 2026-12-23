@@ -347,7 +347,7 @@ def test_install_off_on_a_sandbox_never_locked_writes_nothing(tmp_path):
 
 # ── review fixes (17.11.2026) ──────────────────────────────────────────────────────────
 def test_managed_settings_stop_claude_updating_itself():
-    """sbx-dima's claude went from the image's 2.1.282 to 2.1.326 by itself within 20 minutes."""
+    """A sandbox's claude went from the image's 2.1.282 to 2.1.326 by itself within 20 minutes."""
     assert g.managed_settings()["env"]["DISABLE_AUTOUPDATER"] == "1"
 
 

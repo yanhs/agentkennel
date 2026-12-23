@@ -702,7 +702,7 @@ CLAUDE = {
               "usd": {"used": 6.1, "limit": 20, "resets_at": WEEK_END}, "usd_week": 20},
     "petya": {"mode": "own", "owner_mode": "owner_key", "has_key": True, "last4": "x4Fk", "usd": None,
               "usd_week": 20},
-    "dima": {"mode": "owner_sub", "owner_mode": "owner_sub", "has_key": False, "last4": None, "usd": None,
+    "boris": {"mode": "owner_sub", "owner_mode": "owner_sub", "has_key": False, "last4": None, "usd": None,
             "usd_week": 25},
 }
 SECRET = "sk-ant-api03-" + "Q" * 80 + "xY4k"
@@ -714,10 +714,10 @@ class FakeClaudeGuests(FakeGuests):
 
     def __init__(self, key_set=True, mode="owner_key"):
         super().__init__()
-        dima = copy.deepcopy(GUESTS[0])
-        dima.update(name="dima", url="https://sb-dima.example.com",
+        boris = copy.deepcopy(GUESTS[0])
+        boris.update(name="boris", url="https://sb-boris.example.com",
                    seven_day={"used": OWNER_WEEK, "limit": 140_000_000, "resets_at": WEEK_END})
-        self.guests.append(dima)
+        self.guests.append(boris)
         for g in self.guests:
             g["claude"] = copy.deepcopy(CLAUDE[g["name"]])
         self.settings = {"claude_mode": mode, "usd_week": 20, "notify_at": 0.8,
@@ -809,11 +809,11 @@ def test_rows_say_whose_claude_each_guest_runs_on(cpage):
     assert row_text(cpage, "masha") == "your key · $6.10 of $20"
     assert bar_width(cpage, "masha") == pytest.approx(30.5)
     assert row_text(cpage, "petya") == "own key"
-    assert row_text(cpage, "dima") == "your subscription ⚠ · wk 1%"
-    assert color_of(cpage, '#guests .guest[data-name="dima"] .gspend .v') == css_var(cpage, "--amber")
+    assert row_text(cpage, "boris") == "your subscription ⚠ · wk 1%"
+    assert color_of(cpage, '#guests .guest[data-name="boris"] .gspend .v') == css_var(cpage, "--amber")
     assert color_of(cpage, '#guests .guest[data-name="masha"] .gspend .v') != css_var(cpage, "--amber")
     assert cpage.is_hidden('#guests .guest[data-name="petya"] .gspend .bar')
-    assert cpage.is_hidden('#guests .guest[data-name="dima"] .gspend .bar')
+    assert cpage.is_hidden('#guests .guest[data-name="boris"] .gspend .bar')
     assert "your key this week: $9.40" in cpage.inner_text("#gSum")
     shot(cpage, "server-guests-claude.png")
 
@@ -945,13 +945,13 @@ def test_cancel_on_the_warning_goes_back(cpage):
 
 
 def test_a_guest_already_on_the_subscription_is_not_warned_again(cpage, cfake):
-    form = open_claude(cpage, "dima")
+    form = open_claude(cpage, "boris")
     assert form.query_selector('input[value="owner_sub"]').is_checked()
     assert not form.query_selector(".gwarn")
     form.query_selector("input.glim-pct-in").fill("3")
     form.query_selector(".gclaude-save").click()
-    cpage.wait_for_selector('#guests .guest[data-name="dima"] .gclaude', state="detached")
-    assert cfake.posts[-1][:2] == ("/api/guests/limit", {"name": "dima", "limit": 26_100_000})
+    cpage.wait_for_selector('#guests .guest[data-name="boris"] .gclaude', state="detached")
+    assert cfake.posts[-1][:2] == ("/api/guests/limit", {"name": "boris", "limit": 26_100_000})
     assert not any(p[0] == "/api/guests/claude" for p in cfake.posts)
 
 
@@ -1217,7 +1217,7 @@ def test_a_guest_switching_meanwhile_is_not_overwritten(cpage, cfake):
 
 
 def test_the_dollar_field_is_prefilled_in_every_mode(cpage):
-    form = open_claude(cpage, "dima")
+    form = open_claude(cpage, "boris")
     form.query_selector('input[value="owner_key"]').check()
     assert form.query_selector("input.glim-usd-in").input_value() == "25"
     form = open_claude(cpage, "petya")
@@ -1281,15 +1281,15 @@ def test_moving_a_guest_to_your_key_without_one_says_so(browser, site):  # noqa:
     fake = FakeClaudeGuests(key_set=False)
     ctx, pg = open_page(browser, site, fake)
     try:
-        form = open_claude(pg, "dima")
+        form = open_claude(pg, "boris")
         form.query_selector('input[value="owner_key"]').check()
         form.query_selector(".gclaude-save").click()
         pg.wait_for_function(
-            "() => (document.querySelector('#guests .guest[data-name=\"dima\"] .gclaude') || {}).innerText"
-            " && document.querySelector('#guests .guest[data-name=\"dima\"] .gclaude').innerText.includes("
+            "() => (document.querySelector('#guests .guest[data-name=\"boris\"] .gclaude') || {}).innerText"
+            " && document.querySelector('#guests .guest[data-name=\"boris\"] .gclaude').innerText.includes("
             "'Saved. Add your API key in Settings — this guest is refused until then.')")
-        # the $ field was pre-filled with dima's kept $25 and not changed: only the mode goes
-        assert fake.posts[-1][:2] == ("/api/guests/claude", {"name": "dima", "mode": "owner_key"})
+        # the $ field was pre-filled with boris's kept $25 and not changed: only the mode goes
+        assert fake.posts[-1][:2] == ("/api/guests/claude", {"name": "boris", "mode": "owner_key"})
         assert pg.errors == []
     finally:
         ctx.close()

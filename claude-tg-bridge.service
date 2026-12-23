@@ -4,9 +4,9 @@ After=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=/home/ubuntu/pr/terminal
-EnvironmentFile=/srv/agentkennel/.env
-ExecStart=/usr/bin/python3 /home/ubuntu/pr/terminal/tg_bridge.py
+WorkingDirectory=%h/agentkennel
+EnvironmentFile=%h/agentkennel/.env
+ExecStart=/usr/bin/python3 %h/agentkennel/tg_bridge.py
 Restart=always
 RestartSec=5
 # python-telegram-bot shuts down cleanly on SIGINT (its KeyboardInterrupt path);

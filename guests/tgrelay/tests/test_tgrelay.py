@@ -617,7 +617,7 @@ def test_newpassword_is_in_the_menu(info_relay, tg):
 
 
 # ── a guest without web access: no /web, no /newpassword, not even in the menu
-#    (owner, 07.11.2026: Oleg comes back "limited, without web access") ─────────────
+#    (owner, 07.11.2026: a guest comes back "limited, without web access") ─────────────
 @pytest.fixture
 def noweb_relay(book, tg, passes):
     book.set_web("anna", False)
@@ -723,7 +723,7 @@ def test_a_menu_never_set_is_left_alone(book, passes):
 
 
 def test_a_disabled_guest_without_web_loses_it_from_the_menu_too(book, passes):
-    """Oleg is off now and comes back without web: the menu is clean before he does."""
+    """A guest is off now and comes back without web: the menu is clean before he does."""
     tg = MenuTelegram({ANNA: ["list", "web", "newpassword", "claude"]})
     book.set_enabled("anna", False)
     book.set_web("anna", False)

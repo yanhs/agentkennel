@@ -4,7 +4,7 @@ The sandbox keeps only a hash of its dashboard password (SANDBOX_PASSFILE, writt
 by AgentKennel's status_server: "<salt hex>$<pbkdf2-sha256 hex>"); the host keeps
 the password the bot handed out (<data>/<name>.dashboard-password).
 
-Owner, 06.11.2026 (Lena could not get in):
+Owner, 06.11.2026 (a guest could not get in):
 - /web changes nothing. status() says whether the bot's password is the one in
   force; when the guest set their own it says so, since a hash can't be read back.
 - /newpassword: reset() puts a new password into the sandbox, keeps it as the

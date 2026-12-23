@@ -2883,7 +2883,7 @@ async def _follow_tick(bot, chat_id: int) -> None:
                           _last_final.get(session, ""), time.monotonic())
     if base is not None and await asyncio.to_thread(tg_follow.owner_started, path) is False:
         _convo("FOLLOW-SKIP", "a turn the owner did not start", f"chat={chat_id} {aid}")
-        return                                     # not retold; the pick stays (CEO 21.12)
+        return                                     # not retold; the pick stays (owner 21.12)
     if (base is not None and tg_pins.entry(aid)
             and tg_pins.typed_here(aid, await asyncio.to_thread(tg_follow.opener_text, path))):
         _convo("FOLLOW-SKIP", "came through the terminal's own bot", f"chat={chat_id} {aid}")

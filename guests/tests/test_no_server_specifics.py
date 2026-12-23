@@ -1,22 +1,22 @@
 """The module runs on anyone's server: no names, addresses, paths or people of the
-server it was first built on (they live in guests/.env now). Addresses and people's
-Telegram ids are checked by their sha256 — this file is public, so it must not carry
-them either."""
+server it was first built on (they live in guests/.env now). Real addresses, people's names
+and Telegram ids are compared with a list kept OUTSIDE the repository, on that server only
+(AGENTKENNEL_PRIVATE_VALUES): this file is public, and even a hash of such a value gives it
+away. Where the list is absent that part is skipped, and says so."""
 
-import hashlib
+import json
+import os
 import re
 import subprocess
+import warnings
 from pathlib import Path
 
+import pytest
+
 GUESTS = Path(__file__).resolve().parents[1]
-FORBIDDEN = ("agents.example", "paperwork", "/home/ubuntu", "192.0.2.31", "Some_")
-# sha256 of the first server's public IP and of two people's Telegram ids
-FORBIDDEN_SHA256 = {
-    "0000000000000000000000000000000000000000000000000000000000000003",
-    "0000000000000000000000000000000000000000000000000000000000000001",
-    "0000000000000000000000000000000000000000000000000000000000000002",
-}
-CANDIDATE = re.compile(r"(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.])|(?<!\d)\d{6,}(?!\d)")
+FORBIDDEN = ("/home/ubuntu",)
+PRIVATE = Path(os.environ.get("AGENTKENNEL_PRIVATE_VALUES")
+               or Path.home() / "pr" / "bin" / "var" / "ak-private-values.json")
 SKIP_DIRS = {"__pycache__", "data", "public", "sites", "build", ".pytest_cache"}
 
 
@@ -38,23 +38,33 @@ def files():
             yield p
 
 
-def hashed_hits(text):
-    return sorted({m for m in CANDIDATE.findall(text)
-                   if hashlib.sha256(m.encode()).hexdigest() in FORBIDDEN_SHA256})
+def private_hits(text, values):
+    """How many of the private values are in the text (whole words, or anywhere)."""
+    low = text.lower()
+    return (sum(v.lower() in low for v in values["anywhere"])
+            + sum(bool(re.search(rf"\b{re.escape(w.lower())}\b", low)) for w in values["words"]))
 
 
-def test_candidates_are_checked_by_fingerprint():
-    probe = "1.2.3.4 id 123456789 and 98765432100"
-    assert CANDIDATE.findall(probe) == ["1.2.3.4", "123456789", "98765432100"]
-    known = next(iter(FORBIDDEN_SHA256))
-    assert hashed_hits(probe) == [] and len(known) == 64
+def test_private_values_are_found():
+    values = {"anywhere": ["192.0.2.7", "acme-shop"], "words": ["ann"]}
+    assert private_hits("Ann asked about ACME-shop at 192.0.2.7", values) == 3
+    assert private_hits("annual report", values) == 0
 
 
 def test_nothing_of_one_server_is_left():
     found = []
     for p in files():
-        text = p.read_text(encoding="utf-8", errors="replace")
-        low = text.lower()
+        low = p.read_text(encoding="utf-8", errors="replace").lower()
         found += [f"{p.relative_to(GUESTS)}: {w}" for w in FORBIDDEN if w.lower() in low]
-        found += [f"{p.relative_to(GUESTS)}: sha256-listed value" for _ in hashed_hits(text)]
     assert not found, "\n".join(found)
+
+
+def test_nothing_from_the_private_list_is_left():
+    if not PRIVATE.is_file():
+        why = f"NOT CHECKED for private values: there is no list at {PRIVATE} (it is on the first server only)"
+        warnings.warn(why)
+        pytest.skip(why)
+    values = json.loads(PRIVATE.read_text())
+    found = [str(p.relative_to(GUESTS)) for p in files()          # the file only, never the value
+             if private_hits(p.read_text(encoding="utf-8", errors="replace"), values)]
+    assert not found, "a private value is in: " + ", ".join(found)

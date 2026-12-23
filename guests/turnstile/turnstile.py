@@ -874,7 +874,7 @@ def over_limit(guest, ledger, now: Optional[float] = None) -> Optional[str]:
 
 
 # --------------------------------------------------------------------------- #
-# a guest's rules (owner, 12.11.2026, Oleg — "only the website"): every request of the
+# a guest's rules (owner, 12.11.2026: "only the website"): every request of the
 # guest's agent passes here, so the owner's rules go into each one; nothing inside the
 # sandbox can leave them out. With web access off the agent is the guest's only hand; with
 # it on (owner, 17.11.2026) the sandbox is made Claude-only by guests/rules_gate.py (no `!`,

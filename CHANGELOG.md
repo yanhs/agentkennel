@@ -2,6 +2,27 @@
 
 All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 
+## v2.10.1 — The installer leaves your other Claude Code sessions alone, and the uninstall leaves nothing behind
+
+- **The hooks act only in AgentKennel's terminals.** They are written into `~/.claude/settings.json`, which every
+  Claude Code session of that user reads, and until now they acted in all of them: a session opened over SSH had its
+  first file edit blocked until the task was on the board. Now each hook first looks for `AGENTKENNEL_SESSION`, which
+  only the panel's terminals have. That holds for the safety hooks (signals, mail, keys) too: in a session you open
+  yourself they no longer act. Want them everywhere, as before:
+  `python3 ~/agentkennel/hooks/install_guards.py --everywhere`. In Docker nothing changes.
+- **`--uninstall` also takes the rules out of `~/.claude/CLAUDE.md`.** They stayed, and told every session to use a
+  board that `--purge` had deleted. Files nobody changed since the install are put back byte for byte; otherwise only
+  AgentKennel's parts go. A section you edited stays, and the uninstall says so.
+- **A `settings.json` that is a link** (dotfiles) stays a link, and letters like é in it stay as they are.
+- **The README says before the install command** what is written outside AgentKennel's folder, that agents run without
+  prompts and with your sudo, and what the checksums do and don't protect against. It no longer promises what the
+  [threat model](docs/threat-model.md) doesn't: the rules and hooks are a seat belt, and so is a container.
+- **The threat model names another account on the same server:** the terminals and the API listen on `127.0.0.1` without
+  a login of their own.
+- The network list in the README is complete: Google Fonts and the address lookup are in it.
+
+Upgrading: the Update button, or run the install command again.
+
 ## v2.10.0 — A new password ends other sessions; the installer takes a release and checks its downloads; agents can ask first
 
 - **Changing the password signs every other browser out.** Before, a browser that was signed in stayed in for up to 30 days, also one that wasn't yours.

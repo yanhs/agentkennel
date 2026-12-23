@@ -59,7 +59,7 @@ if [ "${AGENTKENNEL_GUARDS:-1}" = 0 ]; then
   echo "[agentkennel] guard hooks: off (AGENTKENNEL_GUARDS=0)"
 else
   python3 /app/hooks/install_guards.py --settings /root/.claude/settings.json \
-    --hooks-dir /app/hooks --tracker-state "$TRACKER_STATE" \
+    --hooks-dir /app/hooks --everywhere --tracker-state "$TRACKER_STATE" \
     --claude-md /root/.claude/CLAUDE.md --tracker /app/tasks-dashboard/tracker.py \
     --services-dir "${AGENTKENNEL_WORKDIR:-/work}/.services" \
     && echo "[agentkennel] guard hooks: on (task board before edits, no silent mid-task stop, timers keep the terminal loaded)"

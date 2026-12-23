@@ -8,10 +8,10 @@ After=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=/home/ubuntu/pr/terminal
+WorkingDirectory=%h/agentkennel
 # TG_BRIDGE_OWNER and the voice/file settings, as the bridge has them
-EnvironmentFile=/srv/agentkennel/.env
-ExecStart=/usr/bin/python3 /home/ubuntu/pr/terminal/tg_pinned.py %i
+EnvironmentFile=%h/agentkennel/.env
+ExecStart=/usr/bin/python3 %h/agentkennel/tg_pinned.py %i
 Restart=always
 RestartSec=5
 KillSignal=SIGINT

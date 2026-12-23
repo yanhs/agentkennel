@@ -56,7 +56,7 @@ def step(mem: Mem, aid: str, busy: bool, records: list[tuple[str, str]],
     return base
 
 
-# ── who started the turn (CEO 21.12.2026: retell only the owner's turns) ─────────────
+# ── who started the turn (owner 21.12.2026: retell only the owner's turns) ─────────────
 # Claude Code writes on each turn's opening record where it came from (turnOrigin):
 # "human" (typed into the terminal: from Telegram through the bridge, or in the panel),
 # "peer" (another session's message), "task_notification" (a background job finished),

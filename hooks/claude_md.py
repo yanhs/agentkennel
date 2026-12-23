@@ -4,6 +4,8 @@ into your CLAUDE.md") lists every block; a test compares.
 """
 CLAUDE_MD = """\
 # Working rules (AgentKennel)
+For AgentKennel's own terminals (AGENTKENNEL_SESSION is set there). In any other Claude Code
+session leave the AgentKennel sections of this file aside.
 
 ## Put multi-step work on the task board
 Anything beyond a one-line change goes on the board BEFORE you start:
@@ -107,7 +109,7 @@ SERVICES_MARK = "<!-- agentkennel-services -->"
 SERVICES_MD = """\
 {mark}
 ## Programs that must keep running: make them services
-A terminal is unloaded when idle and what it started dies with it (&, nohup, tmux).
+An AgentKennel terminal is unloaded when idle and what it started dies with it (&, nohup, tmux).
 A tunnel, a site's server, a bot: put its command in {dir}/<name>.sh
 (name: a-z 0-9 - _), in the foreground (`exec <program>`, no &, no daemon mode).
 The keeper starts it in seconds, restarts it if it crashes, logs to <name>.log.

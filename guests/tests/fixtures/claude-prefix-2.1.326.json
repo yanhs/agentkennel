@@ -1,5 +1,5 @@
 {
- "_what": "What claude 2.1.326 (the version sbx-dima self-updated to) handed CLAUDE_CODE_SHELL_PREFIX ($1), captured the same way as claude-prefix-2.1.282.json on 17.11.2026.",
+ "_what": "What claude 2.1.326 (the version a sandbox self-updated to) handed CLAUDE_CODE_SHELL_PREFIX ($1), captured the same way as claude-prefix-2.1.282.json on 17.11.2026.",
  "claude": "2.1.326",
  "calls": [
   {

@@ -78,7 +78,7 @@ def test_board_state_is_baked_into_the_hook_command(tmp_path):
     r = run(tmp_path, "--tracker-state", "/app/.sessions/tasks-state.json")
     assert r.returncode == 0, r.stderr
     for c in guard_commands(settings(tmp_path)):
-        assert c.startswith("TRACKER_STATE=/app/.sessions/tasks-state.json "), c
+        assert " TRACKER_STATE=/app/.sessions/tasks-state.json python3 " in c, c
 
 
 def test_idempotent(tmp_path):
@@ -122,7 +122,7 @@ def test_moving_the_state_path_replaces_not_duplicates(tmp_path):
     run(tmp_path, "--tracker-state", "/b/state.json")
     cs = guard_commands(settings(tmp_path))
     assert len(cs) == len(commands(json.load(open(EXAMPLE))))
-    assert all(c.startswith("TRACKER_STATE=/b/state.json ") for c in cs)
+    assert all(" TRACKER_STATE=/b/state.json python3 " in c for c in cs)
 
 
 def test_remove_on_a_missing_file_creates_nothing(tmp_path):
@@ -351,10 +351,10 @@ def test_keeping_only_the_mark_line_opts_out(tmp_path):
     assert text.count(SAFETY_MARK) == 1 and "## Safety" not in text
 
 
-def test_remove_never_touches_claude_md(tmp_path):
+def test_remove_leaves_a_persons_claude_md_alone(tmp_path):
     md = tmp_path / "CLAUDE.md"
-    run(tmp_path, "--claude-md", str(md))
-    before = md.read_text()
+    before = "# Mine\n\n## Links\nmy way\n"
+    md.write_text(before)
     run(tmp_path, "--remove", "--claude-md", str(md))
     assert md.read_text() == before
 
@@ -368,7 +368,7 @@ def test_installed_command_blocks_then_allows(tmp_path):
                     for c in [h["command"] for h in g["hooks"]])
     bash_cmd = next(c for g in s["hooks"]["PreToolUse"] if g.get("matcher") == "Bash"
                     for c in [h["command"] for h in g["hooks"]] if "guard_task_board" in c)
-    env = dict(os.environ, AGENTKENNEL_BOARD_MARKS=str(tmp_path / "m"))
+    env = dict(os.environ, AGENTKENNEL_BOARD_MARKS=str(tmp_path / "m"), AGENTKENNEL_SESSION="aaaa1111")
 
     def sh(cmd, payload):
         return subprocess.run(["sh", "-c", cmd], input=json.dumps(payload),
@@ -534,7 +534,7 @@ def test_installed_kill_guard_blocks_a_pattern_kill_that_hits_others(tmp_path):
         payload = {"tool_name": "Bash", "cwd": str(tmp_path),
                    "tool_input": {"command": f"pkill -f '{mark}|nothing'"}}
         r = subprocess.run(["sh", "-c", cmd], input=json.dumps(payload), capture_output=True,
-                           text=True, timeout=30)
+                           text=True, timeout=30, env=dict(os.environ, AGENTKENNEL_SESSION="aaaa1111"))
         assert r.returncode == 2 and "BLOCKED" in r.stderr, r.stderr
         assert os.path.exists(f"/proc/{pid}")              # still alive
     finally:

@@ -75,18 +75,18 @@ def test_check_secret_with_newline(fake):
 
 def test_store_roundtrip_and_modes(tmp_path):
     s = ck.KeyStore(tmp_path)
-    assert s.get("oleg") is None
-    s.put("oleg", "api", API)
-    assert s.get("oleg") == ("api", API)
-    f = tmp_path / "keys" / "oleg.json"
+    assert s.get("boris") is None
+    s.put("boris", "api", API)
+    assert s.get("boris") == ("api", API)
+    f = tmp_path / "keys" / "boris.json"
     assert stat.S_IMODE(f.stat().st_mode) == 0o600
     assert stat.S_IMODE(f.parent.stat().st_mode) == 0o700
     assert set(json.loads(f.read_text())) == {"kind", "secret", "saved"}
-    s.put("oleg", "oauth", OAT)
-    assert s.get("oleg") == ("oauth", OAT)
-    s.drop("oleg")
-    assert s.get("oleg") is None
-    s.drop("oleg")  # no error
+    s.put("boris", "oauth", OAT)
+    assert s.get("boris") == ("oauth", OAT)
+    s.drop("boris")
+    assert s.get("boris") is None
+    s.drop("boris")  # no error
 
 
 def test_owner_key(tmp_path):

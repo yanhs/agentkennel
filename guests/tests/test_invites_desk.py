@@ -192,7 +192,7 @@ def test_the_guest_bot_cannot_create_sandboxes():
     assert "guestctl" not in src and "Provisioner" not in src and "ginv:" not in src
 
 
-# ── 12.11.2026: Igor let in, no welcome. The admin's bot had run since before a texts
+# ── 12.11.2026: a guest let in, no welcome. The admin's bot had run since before a texts
 #    update: its `texts` in memory was old, tgrelay (imported at the first approval) new,
 #    web_text asked for a key old texts lacked — KeyError, the welcome never went and the
 #    admin was told nothing. ────────────────────────────────────────────────────────────

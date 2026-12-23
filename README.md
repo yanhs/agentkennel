@@ -4,6 +4,10 @@ For people who run several Claude Code agents and want them on their own server,
 any browser tab or phone. Close the tab and they keep working. Open source, by
 [Arcadia Logic](https://arcadialogic.net).
 
+**Know this first:** the agents run without permission prompts and, on a server install, with your
+sudo. That is what lets them work while you are away, and why this belongs on a VPS of its own.
+[You can make them ask](docs/configuration.md); [what could go wrong](docs/threat-model.md).
+
 <picture>
   <source media="(max-width: 640px)" srcset="docs/loop-phone.gif">
   <img src="docs/loop.gif" alt="A 25-second loop: several Claude Code agents at work in one dashboard; one of them asks for a decision; the question waits on the task board and is answered with a button; the agent goes on; another question is answered with a button in Telegram">
@@ -40,7 +44,8 @@ any browser tab or phone. Close the tab and they keep working. Open source, by
 **Before you start**
 
 - An Ubuntu 22.04 / 24.04 or Debian 12 VPS with systemd (anything else: the Docker sandbox below).
-  Both install paths are tested from scratch in clean Ubuntu 24.04 and 22.04 containers.
+  On every push GitHub installs it from scratch on Ubuntu 24.04 and 22.04 machines and in a Debian 12
+  container, and starts the Docker sandbox on Ubuntu 24.04. aarch64 is supported but not in those checks.
 - Memory (an estimate): 2 GB for one or two agents at a time, 4 GB or more to be comfortable. Each loaded
   terminal is a Claude Code process of 250–400 MB (measured on our server), plus what the agent runs.
 - A user with sudo. Only root? The installer offers to create one (`deck`); then `su - deck`
@@ -51,6 +56,11 @@ any browser tab or phone. Close the tab and they keep working. Open source, by
 - A domain, or nothing: you get a free `<your-ip>.sslip.io` name.
 - Your own Claude login: a Pro/Max subscription or an API key.
 - `curl` (`sudo apt install -y curl` on a minimal image).
+- **Already use Claude Code under this user?** The installer also writes outside its own folder, into
+  `~/.claude`, which **every** Claude Code session of that user reads: hooks in `settings.json` (they
+  act only in AgentKennel's terminals; in your other sessions they do nothing) and rules in
+  `CLAUDE.md` (a new file if you have none, otherwise one section at its end). Your own settings and
+  text stay. `AGENTKENNEL_GUARDS=0` before `bash install.sh` writes neither; `--uninstall` takes both out.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/yanhs/agentkennel/master/install.sh -o install.sh && bash install.sh
@@ -61,7 +71,9 @@ curl -fsSL https://raw.githubusercontent.com/yanhs/agentkennel/master/install.sh
 The command saves `install.sh` first, so you can read it before running it, and a failed
 download stops loudly instead of silently doing nothing. It installs the latest release
 (`bash install.sh --master`: the newest code instead) and stops
-if ttyd or Caddy doesn't match the checksum written in this repository. Installing as root on purpose:
+if ttyd or Caddy doesn't match the checksum written in this repository. That catches a swapped or
+damaged download of those two; it doesn't help if this GitHub account is taken over, and the script
+itself comes from the master branch with no checksum. Installing as root on purpose:
 `AGENTKENNEL_ALLOW_ROOT=1` (the agents then run as root).
 
 Or keep the agents inside a container:
@@ -76,17 +88,19 @@ docker compose up -d --wait && docker compose logs agentkennel | grep setup
 > `--dangerously-skip-permissions`, so agents don't stop to ask before each command. On a
 > server install they run as your user, with your sudo: they install packages, set up
 > databases, nginx, HTTPS and Docker themselves. That is the point, and it is why it belongs
-> on a **dedicated VPS, not your laptop** — or in the Docker sandbox, where they can't
-> touch the host. [Safety](#-safety-what-agents-never-do-without-you) lists what they never
-> do without you; the [Security model](#-security-model) says what the password guards.
+> on a **dedicated VPS, not your laptop** — or in the Docker sandbox, a
+> container of its own, held in by Docker: a hole in the kernel or in Docker could let them out.
+> [Safety](#-safety-the-rules-and-the-seat-belt) lists the rules they are given and the hooks that
+> hold some of them; the [Security model](#-security-model) says what the password guards.
 > **Why, and how to change it:** an agent that stops at every command does nothing while you are
 > away; `AGENTKENNEL_PERMISSIONS=ask` in
 > `.env` makes them ask ([Configuration](docs/configuration.md)).
-> You then answer in the terminal, or in Telegram with a button under the command itself. (The buttons
+> You then answer in the terminal, or in Telegram with a button under the command itself; the answer
+> "switch to auto mode" ends the questions in that terminal. (The buttons
 > for these questions are new: tested against the bridge, not yet in a live chat.) The task
 > board can't answer these: it is for the questions agents ask in their own words.
 
-**Latest: v2.10.0** — changing the password signs every other browser out, the installer takes the latest release and checks what it downloads, and agents can ask before each command. [CHANGELOG](CHANGELOG.md)
+**Latest: v2.10.1** — the hooks act only in AgentKennel's own terminals, not in your other Claude Code sessions, and the uninstall takes everything back out of `~/.claude`. [CHANGELOG](CHANGELOG.md)
 
 ## How it compares
 
@@ -154,8 +168,11 @@ web runs in Anthropic's cloud.)
 - **Works on a phone.** Swipe to scroll, press and hold to select; a key bar has Ctrl+C,
   Tab, the arrows and Enter.
 - **Dark and light theme**, in the **⋯** menu. Terminals stay dark.
-- **No telemetry.** AgentKennel sends us nothing. It asks GitHub for a new release once a day
-  (`AGENTKENNEL_UPDATES=0` turns that off); Claude Code talks to Anthropic, as always.
+- **No telemetry.** Your install reports nothing to us. What it does connect to:
+  Anthropic (Claude Code), GitHub (the code; a new release once a day, `AGENTKENNEL_UPDATES=0` turns
+  that off), Google Fonts (your browser, for the dashboard's fonts), an address lookup such as
+  api.ipify.org (the server's public address, for the setup link), Let's Encrypt and the package
+  sources during the install, and Telegram if you connect a bot.
 
 ## 🚀 Quick start
 
@@ -193,15 +210,17 @@ and seconds show it is still working.
   self-signed certificate on `https://<your-ip>:8765` that the browser warns about once.
   `--https your-domain.com` uses your own domain; `--http` turns encryption off.
 - **What it installs:** `tmux`, `python3`, `git`, `curl`, `ttyd`, Caddy, Node.js 22 (if there
-  is no Node 18+), Claude Code (pinned), the repo in `~/agentkennel`, and the guard hooks in your
-  `~/.claude` (merged, never overwritten; `AGENTKENNEL_GUARDS=0` skips them).
+  is no Node 18+), Claude Code (pinned) and the repo in `~/agentkennel`. In your
+  `~/.claude`: hooks in `settings.json` and rules in `CLAUDE.md`, added to what is there
+  ([which](#what-is-written-into-your-claudemd); `AGENTKENNEL_GUARDS=0` skips both).
 - **How it runs:** systemd services as your user, started at boot:
   `systemctl status 'agentkennel-*'`, `journalctl -u agentkennel-status`.
 - **Update or repair:** the panel says **Update available** when a new release is out and
   updates itself in one click (a backup first, rolled back if the new version doesn't answer;
   see [Configuration](docs/configuration.md)); or run the same command again. Running agents
   keep running.
-  **Remove:** `~/agentkennel/install.sh --uninstall` keeps your terminals, board and password;
+  **Remove:** `~/agentkennel/install.sh --uninstall` takes the services away and what it wrote into
+  `~/.claude`, and keeps your terminals, board and password;
   add `--purge` to delete the folder too (only one the installer cloned itself).
 - **Forgot the password?** `~/agentkennel/install.sh --reset-password` prints a new one-time
   link to set a new one; the old password and every signed-in browser stop working.
@@ -286,11 +305,13 @@ privately: [SECURITY.md](SECURITY.md). Plainly:
   and Secure over HTTPS. Behind your own nginx ([manual setup](docs/manual-setup.md)), add
   the headers yourself.
 
-## 🔒 Safety: what agents never do without you
+## 🔒 Safety: the rules and the seat belt
 
 An agent with a shell can do in a second what takes a day to undo: push a key to a public
 repo, close every terminal with one careless `pkill`, mail a client. AgentKennel tells its
-agents the rules, and holds the worst of them in code.
+agents the rules, and hooks look at each shell command for the worst of them. Neither is a wall:
+the hooks read the command line, not what a script does; they let the command through if they
+fail; and the agent can type the override itself.
 
 ### What is written into your CLAUDE.md
 
@@ -315,8 +336,10 @@ without them:
   tests run after it, the full set before live.
 - **links**: nothing is glued to a link, so chat apps don't break it.
 
-If you already have a CLAUDE.md, only the last block is added at its end; the rest of the file
-stays as it is. To remove a block, delete its text and keep its `<!-- agentkennel-… -->` line, so
+If you already have a CLAUDE.md, only the last safety block (**Programs that must keep running**) is
+added at its end; the rest of the file stays as it is. Every Claude Code session of yours reads this
+file; its first lines say the AgentKennel sections are for AgentKennel's terminals.
+`--uninstall` takes the blocks out again (one you edited stays, and it says so). To remove a block, delete its text and keep its `<!-- agentkennel-… -->` line, so
 an update doesn't bring it back; the first two have no such line and are not added again. The full
 text: [`hooks/claude_md.py`](hooks/claude_md.py).
 
@@ -336,7 +359,9 @@ the wrong address can't be called back.
 
 What they can't see: a script run from a file (`bash x.sh`), or a signal or mail sent from
 inside a program. They are a seat belt, not a sandbox — for that, use Docker. Two more hooks
-keep agents on the task board; all of them are on by default and off with
+keep agents on the task board: the first file edit of a conversation waits until the task is on the
+board, and a turn doesn't end mid-task with nothing scheduled. All of them act only in AgentKennel's
+terminals (in Docker: in every session in the container), are on by default and off with
 `AGENTKENNEL_GUARDS=0` ([details](docs/manual-setup.md#hooks)).
 
 ## 🤖 Telegram
@@ -361,8 +386,8 @@ Full setup and every command: [docs/telegram.md](docs/telegram.md).
 
 An optional multi-user mode, off until you set it up. Each guest gets their own
 AgentKennel in a Docker sandbox (their own terminals, files and sites) and talks to their
-agent through one shared Telegram bot, or in the browser. Guests can't see each other or
-your server. Everything is set per guest in the **Guests** block of the Server page.
+agent through one shared Telegram bot, or in the browser. Each sandbox is on a network of its own,
+without access to the server or the other guests except through three gates ([threat model](docs/threat-model.md)). Everything is set per guest in the **Guests** block of the Server page.
 [Pictures](#guests-in-pictures)
 
 **Give guest access only to people you trust.** The rules guide a cooperative agent; they
@@ -386,15 +411,16 @@ lock if talked into it. See [what the rules do not close](guests/README.md#what-
 - **Rules: one job for their agent.** **Rules** sets the work in your words, the folders it
   may change, and what it may do: edit the work's files, rebuild and restart, install
   packages, publish new sites, set up other services. Your server adds the rules to every
-  Claude request of that guest, so nothing inside the sandbox can leave them out. The agent
+  Claude request of that guest, outside the sandbox. The agent
   politely declines anything else; a new site is refused outright when publishing isn't
   allowed. The button is amber with a dot while a guest has rules.
 - **Rules hold in their web terminal too.** With Web on, a guest with rules gets
   Claude-only terminals: no command line, no `!` commands, no tmux keys (Ctrl+B). A guest
   made before v2.7.0 needs `python3 guests/guestctl.py recreate <name>` once for this.
-- **Files they send are safe to use.** What a guest sends in Telegram lands in
+- **Files they send.** What a guest sends in Telegram lands in
   `/work/tg-uploads`. The agent may always use it in the work (pictures, fonts, documents;
-  code only after reading it), and nothing is run or installed straight from there.
+  code only after reading it) and is told not to run or install anything straight from there. That is
+  a rule for the agent, not a check of the file.
 - **You hear about it.** With "Tell me in Telegram when they ask for something strange or
   illegal" on (the default), you get a message at once for a strange or illegal request and
   for every attempt to get around the rules (a `!` command, the command line, talking the
@@ -510,7 +536,8 @@ serial run still works.
 The installer has its own end-to-end test, `tests/install/run.sh ubuntu-24.04` (also
 `ubuntu-22.04`, `debian-12`, `fedora-40` for the refusal): it boots a fresh systemd
 container, installs the piped way (`bash < install.sh`), logs in, opens a terminal, reboots, re-runs and
-uninstalls. GitHub runs it on every push, plus `./install.sh --yes` on real Ubuntu VMs.
+uninstalls. On every push GitHub runs it for Debian 12 and Fedora 40, and `./install.sh --yes` on
+Ubuntu 22.04 and 24.04 machines.
 
 ## 🤝 Contributing
 

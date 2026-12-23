@@ -379,7 +379,7 @@ def test_picking_an_idle_terminal_still_sends_its_screen(monkeypatch):
     assert sent and "the last reply" in sent[0]
 
 
-# ── only the owner's turns are retold (CEO 21.12: ~285 of ~345 messages a week were retold
+# ── only the owner's turns are retold (owner 21.12: ~285 of ~345 messages a week were retold
 #    turns of peers, timers and jobs) ─────────────────────────────────────────────────────
 def _opener(origin, sidechain=False):
     return json.dumps({"type": "user", "isSidechain": sidechain, "turnOrigin": origin,

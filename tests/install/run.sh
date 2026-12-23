@@ -345,6 +345,15 @@ hold_port() {
 }
 case "$SCENARIO" in port80-busy) hold_port 80 ;; internal-alt) hold_port 443 ;; esac
 
+# a person's own ~/.claude: the install adds to it, the uninstall puts it back byte for byte
+own_claude() { docker exec "$NAME" bash -c 'cd /home/ubuntu/.claude && sha256sum settings.json CLAUDE.md'; }
+if [ "$SCENARIO" != upgrade ]; then
+  docker exec -u ubuntu "$NAME" bash -c 'mkdir -p ~/.claude && cd ~/.claude &&
+    printf "%s" "{\"model\":\"opus\",   \"hooks\": {\"Stop\": [{\"hooks\": [{\"type\": \"command\", \"command\": \"true\"}]}]}}" > settings.json &&
+    printf "# My rules\n\n- tabs, not spaces" > CLAUDE.md'
+  own_claude > "$WORK/claude-before"
+fi
+
 say "install: bash < install.sh (the curl | bash path), as user ubuntu${INSTALL_ARGS:+, $INSTALL_ARGS}"
 set +e
 docker exec -i -u ubuntu -w /home/ubuntu "${INSTALL_ENV[@]}" "$NAME" \
@@ -505,6 +514,10 @@ dash_closed() { ! dash_curl -o /dev/null --max-time 3 "$BASE/login"; }
 expect "dashboard closed" dash_closed
 expect "data kept (.sessions/library.json)" docker exec -u ubuntu "$NAME" test -s /home/ubuntu/agentkennel/.sessions/library.json
 expect "guard hooks removed" test "$(guards)" = 0
+if [ -f "$WORK/claude-before" ]; then
+  expect "~/.claude/settings.json and CLAUDE.md are byte for byte as before the install" \
+    diff "$WORK/claude-before" <(own_claude)
+fi
 expect "the user's own tmux session survived" docker exec -u ubuntu "$NAME" tmux has-session -t =mine
 agents_tmux_gone() {
   ! docker exec -u ubuntu -e TMUX_TMPDIR=/home/ubuntu/agentkennel/.sessions/tmux "$NAME" tmux list-sessions >/dev/null 2>&1
