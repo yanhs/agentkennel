@@ -1,10 +1,9 @@
 """Blocks earlier versions wrote into the CLAUDE.md of their own, word for word.
 
-v2.0.2 to v2.9.0 also told every agent how its author likes tests, links, websites and file
-sizes. Those are a house's habits, not the product's rules: an update takes them out again.
-Only the exact text is taken: a block a person edited is theirs.
+An update puts today's wording in place of an old one, and takes out the two that are no longer
+written (websites, small files). Only the exact text is touched: a block a person edited is theirs.
 """
-from claude_md import SAFETY_MARK, SAFETY_MD
+from claude_md import DEV_MARK, DEV_MD, LINKS_MARK, LINKS_MD, TDD_MARK, TDD_MD
 
 OLD_TDD_MD = """\
 {mark}
@@ -15,7 +14,7 @@ that makes it pass, then the whole test suite, and the result is shown before yo
 existing test, fix the change, not the test. Skip only for docs, config values and
 one-off commands.
 """
-TDD_MD = """\
+V290_TDD_MD = """\
 {mark}
 ## Tests: what to test
 Every change is checked before "done": run the affected tests, look at screenshots of
@@ -27,7 +26,7 @@ sideways, text fits in every language, one header on every page), not a test per
 No tests that only remember a decision (menu order, exact wording, pixel positions): make
 the change, run the shared checks, look. A real test breaks: fix the change, not the test.
 """
-DEV_MD = """\
+V290_DEV_MD = """\
 {mark}
 ## Dev first, checks after
 Where there is a dev copy, an asked-for change is on it in a minute or two. A small one (a
@@ -37,7 +36,7 @@ model): a helper may work in its own copy and merges when it builds and looks ri
 affected tests run after, in the background and in parallel; red is fixed by the next
 commit. The full test set is the gate before live, never before dev.
 """
-LINKS_MD = """\
+V290_LINKS_MD = """\
 {mark}
 ## Links
 Nothing touches a link: right after the address comes a space or a line break, never a
@@ -79,30 +78,12 @@ A link the person should open is the LAST line of your message, alone, with noth
 it: no period, bracket, quote or more text (chat apps glue the next character to the
 address and the link stops opening). Several links: one per line, all at the very end.
 """
-OLD_SAFETY_MD = """\
-{mark}
-## Safety: what never happens without the person
-- Secrets and personal data (keys, tokens, passwords, IP addresses, phone numbers, user ids)
-  never go into a commit, a public file or a link. Add files by name (never `git add -A` or
-  `git add .`), read the diff before a push, use made-up values in tests.
-- Signals only to processes you started: kill the PID you saved. Never `pkill -f` or
-  `killall` by name: a pattern can match the terminals' tmux server and close them all.
-- Ask first: deleting what you did not create, force-push or rewriting pushed history,
-  dropping data, anything sent to other people (mail, messages, posts). A yes covers that
-  one action only.
-- Don't print environment variables or config files that hold secrets: name the key only.
-- A job that runs later without you (timer, cron, scheduled send) reports its result to
-  the person, success and failure alike.
-- Try risky changes on a copy, never on the live system. "Done" means you checked the
-  result, not that the command finished.
-"""
 
-_TDD, _DEV, _LINKS, _WEB, _FILES = (f"<!-- agentkennel-{n} -->" for n in
-                                    ("tdd", "dev-first", "links", "web", "small-files"))
+_WEB, _FILES = "<!-- agentkennel-web -->", "<!-- agentkennel-small-files -->"
 # (mark, the text it had, what stands there now)
-REPLACED = ((SAFETY_MARK, OLD_SAFETY_MD, SAFETY_MD),
-            (_TDD, OLD_TDD_MD, ""), (_TDD, TDD_MD, ""), (_DEV, DEV_MD, ""),
-            (_LINKS, OLD_LINKS_MD, ""), (_LINKS, LINKS_MD, ""),
+REPLACED = ((TDD_MARK, OLD_TDD_MD, TDD_MD), (TDD_MARK, V290_TDD_MD, TDD_MD),
+            (DEV_MARK, V290_DEV_MD, DEV_MD),
+            (LINKS_MARK, OLD_LINKS_MD, LINKS_MD), (LINKS_MARK, V290_LINKS_MD, LINKS_MD),
             (_WEB, OLD_WEB_MD, ""), (_WEB, WEB_MD, ""), (_FILES, FILES_MD, ""))
 
 

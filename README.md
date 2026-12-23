@@ -41,7 +41,7 @@ any browser tab or phone. Close the tab and they keep working. Open source, by
 
 - An Ubuntu 22.04 / 24.04 or Debian 12 VPS with systemd (anything else: the Docker sandbox below).
   Both install paths are tested from scratch in clean Ubuntu 24.04 and 22.04 containers.
-- Memory: 2 GB for one or two agents at a time, 4 GB or more to be comfortable. Each loaded
+- Memory (an estimate): 2 GB for one or two agents at a time, 4 GB or more to be comfortable. Each loaded
   terminal is a Claude Code process of 250–400 MB (measured on our server), plus what the agent runs.
 - A user with sudo. Only root? The installer offers to create one (`deck`); then `su - deck`
   and run the command again.
@@ -293,7 +293,8 @@ agents the rules, and holds the worst of them in code.
 
 ### What is written into your CLAUDE.md
 
-If there is no `~/.claude/CLAUDE.md`, AgentKennel writes one with these blocks and nothing else:
+If there is no `~/.claude/CLAUDE.md`, AgentKennel writes one with the blocks below and nothing
+else. What the agents need to work here safely:
 
 - **Put multi-step work on the task board**: how an agent uses the board.
 - **Do not stop in the middle of a task**: leave a timer or a background job, or close the task.
@@ -303,6 +304,15 @@ If there is no `~/.claude/CLAUDE.md`, AgentKennel writes one with these blocks a
   didn't create, force-pushing, dropping data or sending anything to people; no printing of
   secrets; a job that runs later reports how it went.
 - **Programs that must keep running: make them services**: where to put a server or a bot.
+
+**Working habits**: how we like agents to work. They are opinions, not safety, and AgentKennel works
+without them:
+
+- **what to test**: a failing test first for a bug and for money, sign-in, mail and data; shared
+  checks for the look; no tests that only remember a decision.
+- **dev first, checks after**: where there is a dev copy, a change goes there at once, the affected
+  tests run after it, the full set before live.
+- **links**: nothing is glued to a link, so chat apps don't break it.
 
 If you already have a CLAUDE.md, only the last block is added at its end; the rest of the file
 stays as it is. To remove a block, delete its text and keep its `<!-- agentkennel-… -->` line, so

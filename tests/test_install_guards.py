@@ -21,7 +21,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INSTALL = os.path.join(REPO, "hooks", "install_guards.py")
 HOOKS = os.path.join(REPO, "hooks")
 EXAMPLE = os.path.join(HOOKS, "settings.example.json")
-MAX_MD_LINES = 70
+MAX_MD_LINES = 100
 
 
 def run(tmp_path, *args, env=None):
@@ -296,25 +296,31 @@ def readme_section():
 
 
 def test_the_readme_lists_exactly_what_is_written(tmp_path):
-    """23.12.2026, a stranger's reading: the installer wrote its author's opinions on tests,
-    websites and file sizes into ~/.claude/CLAUDE.md. Only the product's rules go there, and
-    the README names every one of them."""
-    listed = [line.split("**")[1] for line in readme_section().splitlines() if line.startswith("- **")]
-    assert listed == headings(installed_md(tmp_path))
+    """23.12.2026, a stranger's reading: the installer wrote opinions on tests and websites into
+    ~/.claude/CLAUDE.md, unlisted and under "Safety". The README names every block, and a
+    habit is called a habit in both places."""
+    product, habits = readme_section().split("**Working habits**", 1)
+    names = lambda s: [ln.split("**")[1] for ln in s.splitlines() if ln.startswith("- **")]   # noqa: E731
+    assert sorted(names(product) + ["Working habits: " + n for n in names(habits)]) == \
+        sorted(headings(installed_md(tmp_path)))
 
 
-def test_an_update_takes_the_retired_rules_out(tmp_path):
+def v290(rr, claude_md):
+    old = claude_md.CLAUDE_MD.format(tracker=os.path.join(REPO, "tasks-dashboard", "tracker.py"))
+    for mark, block in ((claude_md.ENV_MARK, claude_md.ENV_MD), (claude_md.SAFETY_MARK, claude_md.SAFETY_MD),
+                        (rr.TDD_MARK, rr.V290_TDD_MD), (rr.DEV_MARK, rr.V290_DEV_MD),
+                        (rr.LINKS_MARK, rr.V290_LINKS_MD), (rr._WEB, rr.WEB_MD), (rr._FILES, rr.FILES_MD)):
+        old += "\n" + block.format(mark=mark)
+    return old
+
+
+def test_an_update_gives_the_same_file_as_a_new_install(tmp_path):
     sys.path.insert(0, HOOKS)
     import claude_md
     import retired_rules as rr
     fresh = installed_md(tmp_path)
     services = fresh[fresh.index(claude_md.SERVICES_MARK):]
-    old = claude_md.CLAUDE_MD.format(tracker=os.path.join(REPO, "tasks-dashboard", "tracker.py"))
-    for mark, block in ((claude_md.ENV_MARK, claude_md.ENV_MD), (claude_md.SAFETY_MARK, rr.OLD_SAFETY_MD),
-                        (rr._TDD, rr.TDD_MD), (rr._DEV, rr.DEV_MD), (rr._LINKS, rr.LINKS_MD),
-                        (rr._WEB, rr.WEB_MD), (rr._FILES, rr.FILES_MD)):
-        old += "\n" + block.format(mark=mark)
-    assert installed_md(tmp_path, old + "\n" + services) == fresh        # as v2.9.0 left it
+    assert installed_md(tmp_path, v290(rr, claude_md) + "\n" + services) == fresh
 
 
 @pytest.mark.parametrize("brand", ["agentkennel", "agentdeck"])
@@ -322,12 +328,17 @@ def test_the_older_wordings_go_too(tmp_path, brand):
     sys.path.insert(0, HOOKS)
     import retired_rules as rr
     text = "# Working rules (AgentDeck)\n"
-    for mark, was, now in rr.REPLACED:
-        if not now:
-            text += "\n" + was.format(mark=mark.replace("agentkennel", brand))
+    for mark, was in ((rr.TDD_MARK, rr.OLD_TDD_MD), (rr.LINKS_MARK, rr.OLD_LINKS_MD),
+                      (rr._WEB, rr.OLD_WEB_MD), (rr._FILES, rr.FILES_MD)):
+        text += "\n" + was.format(mark=mark.replace("agentkennel", brand))
     left = headings(installed_md(tmp_path, text + "\n## Mine\nkeep\n"))
-    assert left[0] == "Mine" and not {"Test first", "Links go last", "Small files"} & set(left)
-    assert len(left) == 4                                  # and environment, safety, services
+    assert left[:3] == ["Working habits: what to test", "Working habits: links", "Mine"]
+    assert len(left) == len(set(left)) == 7      # and environment, safety, dev first, services
+
+
+def test_no_one_elses_name_in_what_is_written(tmp_path):
+    text = installed_md(tmp_path).lower()
+    assert not [w for w in ("owner", "sitemaker", "paperwork", "yanhs", "4090") if w in text]
 
 
 def test_a_retired_rule_the_person_edited_stays(tmp_path):
@@ -531,7 +542,8 @@ def test_installed_kill_guard_blocks_a_pattern_kill_that_hits_others(tmp_path):
 
 
 # ── marks written before v2.1.0 (<!-- agentdeck-… -->) still count ──────────────────
-OLD_MARKS = ("<!-- agentdeck-environment -->", "<!-- agentdeck-safety -->", "<!-- agentdeck-services -->")
+OLD_MARKS = ("<!-- agentdeck-environment -->", "<!-- agentdeck-safety -->",
+             "<!-- agentdeck-tdd -->", "<!-- agentdeck-links -->", "<!-- agentdeck-services -->")
 NEW_MARKS = tuple(m.replace("agentdeck", "agentkennel") for m in OLD_MARKS)
 
 
@@ -554,7 +566,9 @@ def test_old_marks_count_as_present_and_no_block_is_added_twice(tmp_path, header
     for _ in range(2):
         r = run(tmp_path, "--claude-md", str(md), "--services-dir", "/work/.services")
         assert r.returncode == 0, r.stderr
-    assert md.read_text() == before
+    after = md.read_text()
+    assert after.startswith(before) and not any(m in after for m in NEW_MARKS)
+    assert after.count("<!-- agentkennel-dev-first -->") == 1       # came after the rename
 
 
 def test_an_old_mark_line_alone_still_opts_out(tmp_path):

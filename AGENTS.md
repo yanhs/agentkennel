@@ -4,7 +4,7 @@ An example set of standing rules for Claude Code agents that work on a server ar
 clock. Copy what fits into your own `~/.claude/CLAUDE.md` or a project's `CLAUDE.md` —
 Claude Code reads those files when a session starts; it does not read this one.
 
-These are one team's habits, not AgentKennel's rules: nothing here is installed. What AgentKennel
+These are one team's habits; this file itself is not installed. What AgentKennel
 does write into `~/.claude/CLAUDE.md` is listed in the README, under "What is written into your
 CLAUDE.md".
 

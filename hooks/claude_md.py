@@ -1,6 +1,6 @@
-"""What AgentKennel writes into ~/.claude/CLAUDE.md: only what its agents need to work with it
-safely. The README ("What is written into your CLAUDE.md") lists every block; a test compares.
-How to write code, tests or websites is the person's business, not ours.
+"""What AgentKennel writes into ~/.claude/CLAUDE.md: what its agents need to work with it
+safely, and three working habits under a heading of their own. The README ("What is written
+into your CLAUDE.md") lists every block; a test compares.
 """
 CLAUDE_MD = """\
 # Working rules (AgentKennel)
@@ -60,10 +60,48 @@ SAFETY_MD = """\
 - Don't print environment variables or config files that hold secrets: name the key only.
 - A job that runs later without you (timer, cron, scheduled send) reports its result to
   the person, success and failure alike.
+- Try risky changes on a copy, never on the live system. "Done" means you checked the
+  result, not that the command finished.
+"""
+# Working habits: not safety, not needed by the product. They stand under their own heading, the
+# README says so and how to remove them (the owner asked for them in the release: 28.10, 02.11, 09.12).
+TDD_MARK = "<!-- agentkennel-tdd -->"
+DEV_MARK = "<!-- agentkennel-dev-first -->"
+LINKS_MARK = "<!-- agentkennel-links -->"
+TDD_MD = """\
+{mark}
+## Working habits: what to test
+Every change is checked before "done": run the affected tests, look at screenshots of
+anything visible, show the result. Test first (a failing test, then the code) for a bug -
+a test that reproduces it - and for what must never break: money, sign-in and access to
+other people's data, outgoing mail and messages, the database, the core flows.
+Guard the look with shared checks over the whole site (nothing overlaps or scrolls
+sideways, text fits in every language, one header on every page), not a test per request.
+No tests that only remember a decision (menu order, exact wording, pixel positions): make
+the change, run the shared checks, look. A real test breaks: fix the change, not the test.
+"""
+DEV_MD = """\
+{mark}
+## Working habits: dev first, checks after
+Where there is a dev copy, an asked-for change is on it in a minute or two. A small one (a
+word, a line, an order, one component): make it yourself, commit those files by name, push,
+say it is on dev - no helper agent, no test cycle first. A big one (new screens, a data
+model): a helper may work in its own copy and merges when it builds and looks right. The
+affected tests run after, in the background and in parallel; red is fixed by the next
+commit. The full test set is the gate before live, never before dev.
+"""
+LINKS_MD = """\
+{mark}
+## Working habits: links
+Nothing touches a link: right after the address comes a space or a line break, never a
+period, comma, bracket or quote, and no [text](url) form (chat apps and terminals glue the
+next character to the address and the link stops opening). Put a link where it is needed,
+in the sentence or the step it belongs to.
 """
 # Blocks of the CLAUDE.md that AgentKennel wrote itself, once each.
 # Keeping only a block's mark line opts out of it: the block is not added back.
-OWN_BLOCKS = ((ENV_MARK, ENV_MD), (SAFETY_MARK, SAFETY_MD))
+OWN_BLOCKS = ((ENV_MARK, ENV_MD), (SAFETY_MARK, SAFETY_MD), (TDD_MARK, TDD_MD),
+              (DEV_MARK, DEV_MD), (LINKS_MARK, LINKS_MD))
 
 SERVICES_MARK = "<!-- agentkennel-services -->"
 SERVICES_MD = """\
