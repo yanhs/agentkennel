@@ -13,6 +13,7 @@ All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 - **Changing the password signs every other browser out.** Before, a browser that was signed in stayed in for up to 30 days, also one that wasn't yours.
 - **The installer installs the latest release**, not whatever master is at that moment; `--master` (or `AGENTKENNEL_BRANCH=master`) takes the newest code. **ttyd and Caddy are checked against checksums** written in the repository, in the Docker image too; a mismatch stops the install.
 - **[SECURITY.md](SECURITY.md) says how to report a hole privately, and [docs/threat-model.md](docs/threat-model.md)** who could attack an install, what stops them and what doesn't.
+- **If unloading of idle terminals keeps failing, you hear about it in Telegram**, once, and once more when it works again. Its log has a line only when something was unloaded or failed.
 - **Docker: the update window says where to run the command** and that it stops agents at work; the README has the update steps too.
 
 ## v2.9.0 — Timers keep a terminal loaded; the panel says when the Claude key is refused; a calmer, stricter login

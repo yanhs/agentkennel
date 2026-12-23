@@ -377,11 +377,18 @@ def sweep(now=None, dry_run=False):
     return actions
 
 
-if __name__ == "__main__":
+def main():
     dry = "--dry-run" in sys.argv
     killed = sweep(dry_run=dry)
-    stamp = time.strftime("%Y-%m-%d %H:%M:%S")
-    if killed:
-        print(f"{stamp} {'WOULD unload' if dry else 'unloaded'}: {', '.join(killed)}")
-    else:
-        print(f"{stamp} nothing idle past {IDLE_SECONDS}s")
+    if killed or dry:           # a minute with nothing to do leaves no line in the log
+        print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {'WOULD unload' if dry else 'unloaded'}: "
+              f"{', '.join(killed) or 'nothing'}")
+
+
+if __name__ == "__main__":
+    import run_watch
+    sys.exit(run_watch.run(
+        main, os.path.join(HERE, ".sessions", "idle_reaper.fails"),
+        "Idle terminals are not being unloaded: the job fails every minute, so memory can run "
+        "out. See idle_reaper.log.",
+        "Idle terminals are being unloaded again."))
