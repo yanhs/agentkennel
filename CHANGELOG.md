@@ -20,6 +20,13 @@ All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 - **The threat model names another account on the same server:** the terminals and the API listen on `127.0.0.1` without
   a login of their own.
 - The network list in the README is complete: Google Fonts and the address lookup are in it.
+- **Guests: a new guest never gets a removed guest's files.** Removing a guest kept their files, and the next guest
+  added under the same name was given them. Now that name is refused unless it is the same Telegram account, or you say
+  `--reuse-files`; an invite picks another name. Removing a guest who has a disk of a fixed size also unmounts the disk,
+  takes it out of `/etc/fstab` and says where the file is. If you ever removed a guest and reused the name, look at what
+  the new guest can see.
+- **Guests: the disk watch** no longer breaks, or warns the guest again every five minutes, when the message to you
+  cannot be sent.
 
 Upgrading: the Update button, or run the install command again.
 

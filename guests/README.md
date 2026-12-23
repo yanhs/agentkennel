@@ -218,7 +218,7 @@ python3 guests/guestctl.py recreate <name> --powers docker|short   root's powers
 python3 guests/guestctl.py disk-move <name> [--gb N]   onto a disk of its own (no open terminals; old volumes kept)
 python3 guests/guestctl.py move-domain --from <old>   every address on <old> moves to GUESTS_DOMAIN; old ones redirect
 python3 guests/guestctl.py image-tag               the guest image new sandboxes get
-python3 guests/guestctl.py remove <name>           container, pass and address go; volumes stay
+python3 guests/guestctl.py remove <name>           container, pass and address go; volumes stay (add <name> --reuse-files gives them to another person)
 python3 guests/guestctl.py check <name>            the network walls, seen from inside
 python3 guests/guestctl.py doctor [--json]         is everything set up?
 python3 guests/turnstile/turnstile.py unlimited <name> --hours N   lift the limit for a while
