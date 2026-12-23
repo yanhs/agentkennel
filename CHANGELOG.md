@@ -2,6 +2,17 @@
 
 All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 
+## v2.12.1 — Guests: a build step without a network, a firewall without a gap, and a move that can be recovered
+
+- **`guestctl recreate --image` no longer gives a guest's programs a way around the sandbox firewall.** In 2.12.0 that
+  command ran them for a moment on Docker's ordinary network. You are affected only if you have guests and ran that
+  command on 2.12.0. The step now has no network at all.
+- **The sandbox firewall is changed in one piece.** It was emptied and filled again every two minutes, and for a moment
+  a guest could reach the server's private networks. This was so in every version with guests.
+- **`docker-move`** leaves 20 GB of the server's disk free, can be recovered after the server went down half way
+  (`--recover`), and keeps everybody else from starting the guest meanwhile. The second Docker is switched on for boot
+  only after the first one is seen to be whole.
+
 ## v2.12.0 — A sandbox made anew keeps what the guest installed; a second Docker for guests, where their root is nobody on your server
 
 - **What a guest installed survives `guestctl recreate`.** The new sandbox starts from a snapshot of the old one, so

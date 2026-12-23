@@ -76,7 +76,7 @@ def server(monkeypatch, tmp_path):
     monkeypatch.setattr(shift, "disk_to", lambda mnt, by: s.shifted.append(by))
     monkeypatch.setattr(shift, "strangers", lambda name, mnt, run: [])
     monkeypatch.setattr(move, "answers", lambda port: True)
-    monkeypatch.setattr(move, "space", lambda name, run: (1, 10))
+    monkeypatch.setattr(move, "space", lambda name, run, copy: (1, 10))
     monkeypatch.setattr(move, "resite", lambda gc_, name, ip: s.sites.append(ip))
     monkeypatch.setattr(disk, "create", lambda name, pub, **k: tmp_path / name)
     monkeypatch.setattr(disk, "image", lambda name: tmp_path / f"{name}.img")
@@ -184,6 +184,8 @@ def test_a_new_agentkennel_goes_into_the_guests_own_system(server):
     assert recreate(image="ak-guest:2") == 0
     assert d.at("commit") < d.at("build") < d.at("rm -f sbx-anna")
     assert entry()["image"] == "ak-guest:2" and d.has("run ")[0].endswith(entry()["own_image"])
+    # the guest's own programs run in that step: a build is outside the sandboxes' firewall
+    assert "--network none" in d.has("build")[0]
 
 
 def test_a_clean_system_only_when_asked(server):
@@ -256,7 +258,7 @@ def test_a_move_refuses_before_it_stops_anybody(server, monkeypatch, why):
     elif why == "strangers":
         monkeypatch.setattr(shift, "strangers", lambda n, m, run: ["/work/x (2000000)"])
     elif why == "space":
-        monkeypatch.setattr(move, "space", lambda n, run: (10, 1))
+        monkeypatch.setattr(move, "space", lambda n, run, copy: (10, 1))
     elif why == "no docker":
         server.up = False
     with pytest.raises(SystemExit):
@@ -285,6 +287,69 @@ def test_back_again_with_the_files_as_they_are_now(server):
     assert d.at(">stop") < d.at("start sbx-anna")
     assert "docker" not in e and e["ip"] == "172.31.250.11"
     assert server.shifted == [where.SHIFT, -where.SHIFT] and server.sites[-1] == "172.31.250.11"
+
+
+def test_the_room_counts_the_copy_and_leaves_some_to_others(monkeypatch, tmp_path):
+    (tmp_path / "a.img").write_bytes(b"x" * 8192)
+    monkeypatch.setattr(disk, "image", lambda n: tmp_path / "a.img")
+    monkeypatch.setattr(move.shutil, "disk_usage", lambda p: NS(total=210 * 10**9, free=31 * 10**9))
+
+    def ps(*a, **k):
+        return NS(stdout="3.67GB (virtual 4.48GB)")
+    need, may = move.space("a", ps)
+    assert (need, may) == (3_670_000_000 + 2 * 4_480_000_000, 11 * 10**9)
+    assert move.space("a", ps, True)[0] == need + (tmp_path / "a.img").stat().st_blocks * 512
+    monkeypatch.setattr(move.shutil, "disk_usage", lambda p: NS(total=40 * 10**9, free=31 * 10**9))
+    assert move.space("a", ps)[1] == 27 * 10**9
+
+
+@pytest.mark.parametrize("back", [False, True])
+@pytest.mark.parametrize("step", ["snapshot", "shift", "start"])
+def test_a_move_cut_off_by_the_server_is_recovered(server, monkeypatch, back, step):
+    class Cut(BaseException):
+        """The server went down: nothing after this runs, the putting back neither."""
+
+    def cut(*a, **k):
+        raise Cut
+    if back:
+        go()
+    with monkeypatch.context() as m:
+        m.setattr(move, "print", cut, raising=False)
+        if step == "shift" or back:
+            m.setattr(shift, "disk_to", cut)
+        elif step == "snapshot":
+            m.setattr(keep, "snapshot", cut)
+        else:
+            m.setattr(gc, "_wait_running", cut)
+        with pytest.raises(Cut):
+            go(back=back)
+    assert entry()["moving"]
+    for busy in (go, recreate, lambda: gc.main(["start", "anna"]), lambda: gc.main(["remove", "anna"])):
+        with pytest.raises(SystemExit, match="--recover"):
+            busy()
+    server.docker.calls.clear()
+    assert go(recover=True) == 0
+    e, d = entry(), server.docker
+    assert "moving" not in e and "docker" not in e and e["ip"] == "172.31.250.11"
+    assert server.shifted[-1] == -where.SHIFT
+    assert d.at("update --restart unless-stopped") < d.at("start sbx-anna")
+    assert d.at(">rename sbx-anna left-anna-") < d.at("start sbx-anna")
+    with pytest.raises(SystemExit):
+        go(recover=True)
+
+
+def test_a_guest_added_during_a_move_is_not_forgotten(server, monkeypatch):
+    def meanwhile(tag, src, dst):
+        gc._save_registry({**gc._registry(), "carl": {"port": 18109}})
+    monkeypatch.setattr(where, "copy_image", meanwhile)
+    go()
+    assert entry("carl") and entry()["docker"] == "guests"
+
+
+def test_the_address_of_the_way_back_is_not_given_away(server):
+    go()
+    assert add(docker="main") == 0
+    assert entry("bob")["ip"] == "172.31.250.12"
 
 
 def test_finish_lets_the_old_one_go(server):
@@ -325,6 +390,25 @@ def test_the_bridge_starts_again_in_the_new_sandbox(server):
     d.calls.clear()
     recreate()
     assert d.at("rm -f") < d.at("forget-bridge") < d.at("run ")
+
+
+# --- the firewall ---------------------------------------------------------------------------
+def test_the_first_networks_rules_are_never_empty(tmp_path):
+    """Emptied and refilled line by line every two minutes, a guest could slip through."""
+    import subprocess
+    for name in ("docker", "iptables", "iptables-restore"):
+        f = tmp_path / name
+        f.write_text(f'#!/bin/sh\necho "{name} $*" >> {tmp_path}/log\n'
+                     f'[ {name} != iptables-restore ] || cat >> {tmp_path}/rules\n')
+        f.chmod(0o755)
+    subprocess.run(["bash", str(ROOT / "net" / "sbx-firewall.sh")], check=True, capture_output=True,
+                   env={"PATH": f"{tmp_path}:/usr/bin:/bin"})
+    log, rules = (tmp_path / "log").read_text(), (tmp_path / "rules").read_text()
+    assert " -F" not in log and " -A " not in log and log.count("iptables-restore -w -n") == 1
+    assert rules.startswith("*filter\n:SBX-IN") and rules.rstrip().endswith("COMMIT")
+    for must in ("-A SBX-IN -j DROP", "--dports 8790,8792,8794 -j ACCEPT", "-A SBX-FWD -d 100.64.0.0/10 -j DROP",
+                 "-A SBX-FWD -d 10.0.0.0/8 -j DROP", "--dport 25 -j DROP"):
+        assert must in rules
 
 
 # --- the server page ------------------------------------------------------------------------

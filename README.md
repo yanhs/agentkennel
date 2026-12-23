@@ -99,7 +99,7 @@ docker compose up -d --wait && docker compose logs agentkennel | grep setup
 > "switch to auto mode" ends the questions in that terminal. The task
 > board can't answer these: it is for the questions agents ask in their own words.
 
-**Latest: v2.12.0** — for servers with guests: a sandbox made anew keeps the programs its guest installed, and an opt-in second Docker makes root in a sandbox an ordinary user on your server. [CHANGELOG](CHANGELOG.md)
+**Latest: v2.12.1** — for servers with guests: a sandbox made anew keeps the programs its guest installed, and an opt-in second Docker makes root in a sandbox an ordinary user on your server. [CHANGELOG](CHANGELOG.md)
 
 ## How it compares
 

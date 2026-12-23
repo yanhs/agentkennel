@@ -19,8 +19,14 @@ iptables-restore -w -n <<R
 -A SBX2-FWD -i $BR -j ACCEPT
 -A SBX2-FWD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
 -A SBX2-FWD -j DROP
+:SBX2-NONE - [0:0]
+-A SBX2-NONE -j DROP
 COMMIT
 R
+# the second Docker's own default bridge is for nobody
+jump filter DOCKER-USER -o br-guests0 -j SBX2-NONE
+jump filter DOCKER-USER -i br-guests0 -j SBX2-NONE
+jump filter INPUT -i br-guests0 -j SBX2-NONE
 jump filter DOCKER-USER -o $BR -j SBX2-FWD
 jump filter DOCKER-USER -i $BR -j SBX2-FWD
 jump filter INPUT -i $BR -j SBX-IN

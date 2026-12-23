@@ -88,10 +88,20 @@ copy); the shared-files folder must stay readable for the web server.
     guestctl docker-move <name> [--copy-disk]    a guest that exists: down for the copy, its terminals close
     guestctl docker-move <name> --back           the old sandbox again, the disk's files as they are now
     guestctl docker-move <name> --finish         lets the old sandbox go; no way back after it
-    sudo guests/net/second-docker.sh --remove    stops the second Docker (move the guests back first)
+    guestctl docker-move <name> --recover        after a move the server's restart cut off: back in the first Docker
+    sudo guests/net/second-docker.sh --remove    stops the second Docker; refuses while a guest runs there
 
 - `guests/where.py` is the one place that knows which Docker a guest lives in; the registry says `"docker": "guests"`.
 - If anything fails during a move, the guest is put back where it was. The old container stays, stopped, until `--finish`.
+- A move needs room for the snapshot, the whole system twice and the disk's copy, and leaves 20 GB of the server's disk
+  free (a tenth of a smaller one). Otherwise it refuses before anything stops.
+- The installer starts the second Docker, compares the first one with what it was (networks and who is in them, start
+  times, bridges), and only then switches the second on for boot. If the first lost a bridge, only
+  `systemctl restart docker` brings it back, and that restarts every container on the server.
+- `docker-guests` needs `containerd`: when containerd restarts, the guests there restart too. After a Docker upgrade
+  restart it yourself (`systemctl restart docker-guests`); the guests are down for some seconds.
+- Backups: a guest's disk copy is `guests/disks/<name>.before-move.img`, a large file; the second Docker's storage is
+  `/var/lib/docker-guests`.
 - The firewall of the second network (`net/docker-guests-fw.sh`) is in place before the second Docker starts, and is
   applied again every two minutes.
 - A web config you wrote by hand with the guest's address (172.31.250.x) has to be changed by hand to 172.31.251.x.

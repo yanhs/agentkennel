@@ -636,7 +636,8 @@ def cmd_add(a) -> int:
     password = secrets.token_urlsafe(12)
     public_key = new_public_key(a.name)
     _public_folder(public_key)
-    ip = next_ip({v.get("ip") for v in reg.values()}, place)
+    held = {(v.get("moved_from") or {}).get("ip") for v in reg.values()}      # the way back needs it
+    ip = next_ip(held | {v.get("ip") for v in reg.values()}, place)
     short = (getattr(a, "powers", None) or "short") == "short"
     where.put(a.name, place)
     try:
@@ -731,6 +732,7 @@ def cmd_recreate(a) -> int:
     info = reg.get(a.name)
     if not info:
         raise SystemExit(f"no guest {a.name}")
+    _not_moving(info, a.name)
     open_now = live_terminals(a.name)
     if open_now and not getattr(a, "force", False):
         raise SystemExit(_t("ctl_recreate_busy", name=a.name, n=len(open_now)))
@@ -1104,8 +1106,16 @@ def cmd_check(a) -> int:
     return 0
 
 
+def _not_moving(info: dict, name: str) -> None:
+    """Between two Dockers nobody else starts, stops or remakes a guest: its disk is half shifted."""
+    if info.get("moving"):
+        raise SystemExit(f"{name} is being moved between the Dockers. If no move is running now, it was cut "
+                         f"off: guestctl docker-move {name} --recover")
+
+
 def cmd_simple(a) -> int:
     book = ts.GuestBook(DATA / "guests.json")
+    _not_moving(_registry().get(a.name) or {}, a.name)
     if a.cmd == "stop":
         _docker("stop", f"sbx-{a.name}")
         book.set_enabled(a.name, False)
@@ -1534,6 +1544,7 @@ def main(argv=None) -> int:
     dm.add_argument("--copy-disk", action="store_true", help="keep a copy of its disk as it was")
     dm.add_argument("--back", action="store_true")
     dm.add_argument("--finish", action="store_true")
+    dm.add_argument("--recover", action="store_true", help="after a move that was cut off")
     mv = sub.add_parser("disk-move")
     mv.add_argument("name")
     mv.add_argument("--gb", type=int, default=guest_disk.DEFAULT_GB)

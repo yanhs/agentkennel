@@ -19,7 +19,8 @@ import where
 
 SECRETS = ("ANTHROPIC_AUTH_TOKEN", "AGENTKENNEL_PASSWORD", "AGENTDECK_PASSWORD")
 MAX_LAYERS = 110                      # Docker's own end is 127
-# One step, so the old AgentKennel doesn't stay underneath: the program, its tools, Claude Code
+# The guest's own sh, find and tar run here: without a network (put_in), for a build is outside the
+# sandboxes' firewall. One step, so the old AgentKennel doesn't stay underneath: the program, its tools, Claude Code
 # and the Telegram library from the new image; the guest's own system around them stays.
 _PUT_IN = r"""RUN --mount=type=bind,from=%s,target=/new set -e; \
   find /app -mindepth 1 -maxdepth 1 ! -name .sessions -exec rm -rf {} +; \
@@ -58,7 +59,7 @@ def put_in(tag: str, new: str, place: str) -> None:
     text = f"FROM {tag}\n" + _PUT_IN % new
     text += "".join(f"ENV {k}={json.dumps(v)}\n" for k, v in env if k != "PATH" and k not in SECRETS)
     text += f"ENTRYPOINT {json.dumps(ask('{{json .Config.Entrypoint}}'))}\n"
-    _run(where.on(place, ["docker", "build", "-q", "-t", tag, "-"]), input=text,
+    _run(where.on(place, ["docker", "build", "-q", "--network", "none", "-t", tag, "-"]), input=text,
          env={**os.environ, "DOCKER_BUILDKIT": "1"})
 
 
