@@ -1,9 +1,10 @@
 """Limit failed logins per visitor (owner 25.11.2026: the panel's password could be guessed
 endlessly, and behind it are terminals with full power over the server).
 
-MAX_FAILS wrong passwords within WINDOW seconds -> that address is refused for BAN seconds
-without its password being checked. Kept in memory: a restart forgets it (bans are short
-anyway). Other visitors are never affected, so a stranger can't lock the owner out from
+MAX_FAILS wrong passwords within WINDOW seconds -> that address is refused for BANS seconds
+without its password being checked. Whoever goes on after a ban is refused for longer each
+time (BANS): someone who mistyped waits 15 minutes, a guessing machine gets 5 tries a day.
+Kept in memory: a restart forgets it. Other visitors are never affected, so a stranger can't lock the owner out from
 another address."""
 import ipaddress
 import sys
@@ -12,7 +13,8 @@ import time
 
 MAX_FAILS = 5
 WINDOW = 15 * 60
-BAN = 15 * 60
+BANS = (15 * 60, 3600, 6 * 3600, 24 * 3600)      # the 1st, 2nd, 3rd, any later ban in a row
+REMEMBER = 24 * 3600       # this long after a ban ended, the next one is a first again
 MAX_KEYS = 10_000          # memory bound against a flood of addresses
 
 
@@ -43,12 +45,13 @@ def client_key(peer, forwarded_for):
 
 
 class LoginGuard:
-    def __init__(self, max_fails=MAX_FAILS, window=WINDOW, ban=BAN, clock=time.time,
+    def __init__(self, max_fails=MAX_FAILS, window=WINDOW, bans=BANS, clock=time.time,
                  max_keys=MAX_KEYS):
-        self.max_fails, self.window, self.ban = max_fails, window, ban
+        self.max_fails, self.window, self.bans = max_fails, window, bans
         self.clock, self.max_keys = clock, max_keys
         self._fails = {}      # key -> [timestamps within the window]
         self._banned = {}     # key -> banned until
+        self._record = {}     # key -> (bans so far, when the last one ends)
         self._lock = threading.Lock()
 
     def banned_for(self, key):
@@ -69,10 +72,14 @@ class LoginGuard:
             recent.append(now)
             if len(recent) >= self.max_fails:
                 self._fails.pop(key, None)
-                self._banned[key] = now + self.ban
+                n, ended = self._record.pop(key, (0, 0))
+                n = 0 if now - ended > REMEMBER else n
+                ban = self.bans[min(n, len(self.bans) - 1)]
+                self._banned[key] = now + ban
+                self._record[key] = (n + 1, now + ban)
                 self._trim()
                 print(f"[login-guard] {key}: {len(recent)} failed logins, refused for "
-                      f"{self.ban // 60} min", file=sys.stderr, flush=True)
+                      f"{ban // 60} min", file=sys.stderr, flush=True)
                 return True
             self._fails[key] = recent
             self._trim()
@@ -81,10 +88,11 @@ class LoginGuard:
     def succeeded(self, key):
         with self._lock:
             self._fails.pop(key, None)
+            self._record.pop(key, None)
 
     def size(self):
         with self._lock:
-            return len(self._fails) + len(self._banned)
+            return max(len(self._fails) + len(self._banned), len(self._record))
 
     def _trim(self):
         # drop the oldest entries first (dicts keep insertion order); bans are kept longest
@@ -92,3 +100,5 @@ class LoginGuard:
             self._fails.pop(next(iter(self._fails)))
         while len(self._banned) > self.max_keys:
             self._banned.pop(next(iter(self._banned)))
+        while len(self._record) > self.max_keys:
+            self._record.pop(next(iter(self._record)))

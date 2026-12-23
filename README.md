@@ -135,8 +135,8 @@ web runs in Anthropic's cloud.)
 - **Works on a phone.** Swipe to scroll, press and hold to select; a key bar has Ctrl+C,
   Tab, the arrows and Enter.
 - **Dark and light theme**, in the **⋯** menu. Terminals stay dark.
-- **No telemetry.** AgentKennel itself sends nothing anywhere; Claude Code talks to Anthropic,
-  as always.
+- **No telemetry.** AgentKennel sends us nothing. It asks GitHub for a new release once a day
+  (`AGENTKENNEL_UPDATES=0` turns that off); Claude Code talks to Anthropic, as always.
 
 ## 🚀 Quick start
 
@@ -243,12 +243,13 @@ AgentKennel puts a shell on the internet behind one password. Plainly:
   The password guards a shell with your user's sudo, so pick a long passphrase. The login
   already has a lockout after wrong passwords, a one-time link for the first setup, and HTTPS.
 - **Wrong passwords lock the address out.** Five in 15 minutes lock that address out for
-  15 minutes; there is no server-wide ban (fail2ban). Change the password with
+  15 minutes, then for 1, 6 and 24 hours if it goes on. Other addresses can still sign in, and a
+  restart of the dashboard forgets the locks. Change the password with
   **⋯ → Password**.
 - **Set the password right away.** A new install's HTTPS name (`<ip>.sslip.io` or your
   domain) shows up in public certificate logs within minutes, and scanners watch those logs.
-  Only the one-time setup link can set the password, and it stays valid until it is used:
-  open it as soon as the installer prints it.
+  Only the one-time setup link can set the password. It works once, for 24 hours; run the
+  installer again for a new one.
 - **Docker-published ports bypass `ufw`.** The Docker sandbox publishes 8765 on every
   address, and a `ufw deny` does not close it. Close it in your provider's firewall.
 - **A guest sandbox does not protect you from the guest.** Inside it the agent runs as root,

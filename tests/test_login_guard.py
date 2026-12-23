@@ -30,7 +30,7 @@ class Clock:
 
 def test_ban_after_max_fails():
     c = Clock()
-    g = LoginGuard(max_fails=5, window=900, ban=900, clock=c)
+    g = LoginGuard(max_fails=5, window=900, bans=(900,), clock=c)
     for _ in range(4):
         g.failed("1.2.3.4")
     assert g.banned_for("1.2.3.4") == 0
@@ -40,7 +40,7 @@ def test_ban_after_max_fails():
 
 def test_ban_expires():
     c = Clock()
-    g = LoginGuard(max_fails=5, window=900, ban=900, clock=c)
+    g = LoginGuard(max_fails=5, window=900, bans=(900,), clock=c)
     for _ in range(5):
         g.failed("1.2.3.4")
     c.t += 901
@@ -48,7 +48,7 @@ def test_ban_expires():
 
 
 def test_other_visitors_unaffected():
-    g = LoginGuard(max_fails=5, window=900, ban=900, clock=Clock())
+    g = LoginGuard(max_fails=5, window=900, bans=(900,), clock=Clock())
     for _ in range(5):
         g.failed("1.2.3.4")
     assert g.banned_for("5.6.7.8") == 0
@@ -56,7 +56,7 @@ def test_other_visitors_unaffected():
 
 def test_old_failures_fall_out_of_the_window():
     c = Clock()
-    g = LoginGuard(max_fails=5, window=900, ban=900, clock=c)
+    g = LoginGuard(max_fails=5, window=900, bans=(900,), clock=c)
     for _ in range(4):
         g.failed("1.2.3.4")
     c.t += 901
@@ -65,7 +65,7 @@ def test_old_failures_fall_out_of_the_window():
 
 
 def test_success_clears_the_count():
-    g = LoginGuard(max_fails=5, window=900, ban=900, clock=Clock())
+    g = LoginGuard(max_fails=5, window=900, bans=(900,), clock=Clock())
     for _ in range(4):
         g.failed("1.2.3.4")
     g.succeeded("1.2.3.4")
@@ -75,7 +75,7 @@ def test_success_clears_the_count():
 
 
 def test_memory_stays_bounded():
-    g = LoginGuard(max_fails=5, window=900, ban=900, clock=Clock(), max_keys=100)
+    g = LoginGuard(max_fails=5, window=900, bans=(900,), clock=Clock(), max_keys=100)
     for i in range(1000):
         g.failed(f"10.0.{i // 256}.{i % 256}")
     assert g.size() <= 100
@@ -119,7 +119,7 @@ def server(tmp_path, monkeypatch):
     m = importlib.import_module("status_server")
     auth = importlib.import_module("backend.auth")
     auth._pw_store("right-password-1")
-    monkeypatch.setattr(auth, "LOGIN_GUARD", LoginGuard(max_fails=5, window=900, ban=900))
+    monkeypatch.setattr(auth, "LOGIN_GUARD", LoginGuard(max_fails=5, window=900, bans=(900,)))
     srv = ThreadingHTTPServer(("127.0.0.1", 0), m.AuthHandler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield srv.server_address[1]
@@ -157,3 +157,20 @@ def test_another_visitor_still_logs_in_during_a_ban(server):
         _login(server, "wrong", "93.184.216.34")
     status, cookie, _ = _login(server, "right-password-1", "151.101.1.1")
     assert status == 302 and cookie
+
+
+def test_each_ban_in_a_row_is_longer_and_a_success_starts_over():
+    now = [1000.0]
+    g = LoginGuard(max_fails=2, clock=lambda: now[0])
+
+    def ban():
+        g.failed("a")
+        assert g.failed("a")
+        left = g.banned_for("a")
+        now[0] += left + 1
+        return round(left / 60)
+    assert [ban() for _ in range(5)] == [15, 60, 360, 1440, 1440]
+    g.succeeded("a")
+    assert ban() == 15
+    now[0] += 25 * 3600
+    assert ban() == 15                       # a day of quiet: a first ban again

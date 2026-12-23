@@ -11,6 +11,8 @@ All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 - **Telegram: messages of terminals you have not picked can go to a lead agent** instead of your chat: `TG_NOTICES_TO=<terminal code>` in `.env` (off by default). See docs/telegram.md.
 - **Each Claude session is named after its terminal** at its next load.
 - **The installer no longer prints its first three steps twice.**
+- **The one-time setup link expires 24 hours after it was printed.** Running the installer again (in Docker: `docker compose exec agentkennel python3 status_server.py --setup-url`) prints a new one.
+- **Repeated wrong passwords lock an address out for longer each time**: 15 minutes, then 1, 6 and 24 hours. A correct password clears the count.
 
 ## v2.8.9 — The password minimum is 6 characters again; Telegram messages signed with the terminal
 

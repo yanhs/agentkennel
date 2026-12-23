@@ -174,3 +174,32 @@ def test_a_password_shorter_than_the_minimum_still_logs_in(srv):
     assert r.status == 302 and r.getheader("Set-Cookie"), r.status
     r, _ = req("POST", "/login", {"user": "admin", "pass": "pw-13"})
     assert r.status != 302 or not r.getheader("Set-Cookie")   # a wrong one still fails
+
+
+def _age(tmp_path, seconds):
+    f = tmp_path / ".dashpass.setup"
+    t = f.stat().st_mtime - seconds
+    os.utime(f, (t, t))
+
+
+def test_an_expired_link_sets_nothing_and_a_request_never_makes_a_new_one(srv):
+    m, req, tmp = srv
+    tok = _token(m)
+    _age(tmp, 24 * 3600 + 5)
+    r, page = req("GET", f"/login?setup={tok}")
+    assert r.status == 403 and "24 hours" in page
+    r, _ = req("POST", "/login", {"setup": tok, "pass": "longenough", "pass2": "longenough"})
+    assert r.status == 403 and not (tmp / ".dashpass").exists()
+    assert (tmp / ".dashpass.setup").read_text().strip() == tok
+    new = _token(m)                          # printed again: a new one, and it works
+    assert new != tok
+    assert req("GET", f"/login?setup={new}")[0].status == 200
+
+
+def test_printing_the_link_again_gives_it_another_day(srv):
+    m, req, tmp = srv
+    tok = _token(m)
+    _age(tmp, 20 * 3600)
+    assert _token(m) == tok
+    _age(tmp, 20 * 3600)
+    assert req("GET", f"/login?setup={tok}")[0].status == 200

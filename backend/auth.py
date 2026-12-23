@@ -135,7 +135,12 @@ def _pw_store(pw):
 # first stranger to open a fresh install (sslip.io names show up in public certificate
 # logs within minutes) would set the password and own a shell with your sudo. The token
 # sits next to the passfile (0600); install.sh and the container's log print the link
-# (`status_server.py --setup-link`); setting the password deletes it.
+# (`status_server.py --setup-link`); setting the password deletes it. It works for
+# SETUP_TTL after it was last printed: a link left in a log or a chat is no key for good.
+# Only printing renews or makes one; a request from outside never does.
+SETUP_TTL = 24 * 3600
+
+
 def _setup_token_file():
     return PASSFILE + ".setup" if PASSFILE else ""
 
@@ -144,18 +149,26 @@ def _setup_open():
     return bool(PASSFILE) and not _pw_is_set() and not _pw_seedable()
 
 
+def _setup_token_now():
+    """(token, still valid) as the file has it; ("", False) without one."""
+    try:
+        with open(_setup_token_file()) as f:
+            tok = f.read().strip()
+            return tok, bool(tok) and time.time() - os.fstat(f.fileno()).st_mtime < SETUP_TTL
+    except OSError:
+        return "", False
+
+
 def _setup_token():
-    """The current token, made on first use; '' when there is nothing to set up."""
+    """The token to print: the current one, good for SETUP_TTL from now, or a new one when
+    there is none or it has expired; '' when there is nothing to set up."""
     if not _setup_open():
         return ""
     path = _setup_token_file()
-    try:
-        with open(path) as f:
-            tok = f.read().strip()
-        if tok:
-            return tok
-    except OSError:
-        pass
+    tok, valid = _setup_token_now()
+    if valid:
+        os.utime(path)
+        return tok
     tok = secrets.token_urlsafe(24)
     old = os.umask(0o077)
     try:
@@ -167,8 +180,8 @@ def _setup_token():
 
 
 def _setup_token_ok(given):
-    tok = _setup_token()
-    return bool(tok and given) and hmac.compare_digest(tok, given)
+    tok, valid = _setup_token_now()
+    return bool(valid and given) and hmac.compare_digest(tok.encode(), given.encode())
 
 
 def _setup_token_drop():
@@ -295,7 +308,8 @@ def login_html(error=False, locked_minutes=0):
     need_user = _login_needs_user()
     err = ("Invalid username or password" if need_user else "Invalid password")
     if locked_minutes:
-        err, error = (f"Too many failed attempts. Try again in {locked_minutes} min."), True
+        wait = f"{locked_minutes} min" if locked_minutes <= 90 else f"{-(-locked_minutes // 60)} hours"
+        err, error = (f"Too many failed attempts. Try again in {wait}."), True
     return (LOGIN_HTML
             .replace("__USER__", _LOGIN_USER_FIELD if need_user else "")
             .replace("__PFOCUS__", "" if need_user else " autofocus")
@@ -319,9 +333,10 @@ def _setup_locked():
     return (_AUTH_HEAD + '<div class="card">'
       '<h1>🐾 AgentKennel</h1><p class="sub">No password yet</p>'
       '<p>Open the <b>setup link</b> the installer printed — only that link can set the '
-      'password. To show it again, on the server run <code>~/agentkennel/install.sh</code> '
-      'again, or <code>python3 status_server.py --setup-link</code> in the AgentKennel folder '
-      '(Docker: <code>docker compose logs agentkennel | grep setup</code>).</p>'
+      'password, and it works for 24 hours. To get it again or a new one, on the server run '
+      '<code>~/agentkennel/install.sh</code> again, or <code>python3 status_server.py '
+      '--setup-link</code> in the AgentKennel folder (Docker: <code>docker compose exec '
+      'agentkennel python3 status_server.py --setup-url</code>).</p>'
       '</div></body></html>')
 
 
