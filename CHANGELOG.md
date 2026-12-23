@@ -14,7 +14,8 @@ All notable changes to AgentKennel (formerly AgentDeck). Newest first.
   version before. The page opens the panel by itself.
 - **An update cut off half way** (the server restarted, or the process was killed) is finished or taken back by itself
   within a few minutes. Before, a new version that didn't start stayed in place after a restart, and every later update
-  was refused with "an update is running already". If you are in that state now, run `install.sh` once more.
+  was refused with "an update is running already". If you are in that state now, run the install command
+  from the README once more (`install.sh` inside the folder keeps the version it finds there).
 - When a new version doesn't answer, the panel says so in plain words, not `URLError`.
 - The "What changed" window keeps a wrapped line in its paragraph.
 
