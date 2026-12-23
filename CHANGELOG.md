@@ -2,7 +2,7 @@
 
 All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 
-## Unreleased
+## v2.12.0 — A sandbox made anew keeps what the guest installed; a second Docker for guests, where their root is nobody on your server
 
 - **What a guest installed survives `guestctl recreate`.** The new sandbox starts from a snapshot of the old one, so
   programs from `apt`, `npm -g` and `pip` stay; with `--image` the new AgentKennel is put into the guest's own system.
