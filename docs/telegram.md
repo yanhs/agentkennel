@@ -49,7 +49,10 @@ with `tg_tell.py --notify`. Everything else stays in the main bot: the terminals
 asked for there yourself (`/read`, `/services`, "Restart anyway?"), an agent's plain `tg_tell.py`
 message, because your reply to it goes back to that agent, and a warning that one of AgentKennel's own
 timers keeps failing, because it needs your hands. A bot that isn't set, or doesn't answer, is stood in for by the
-main one, so nothing is lost.
+main one, so nothing is lost, and the Telegram page says since when that bot has been silent.
+
+**For agents:** `tg_tell.py --notify "<text>"` for what needs no reply; without `--notify` the message goes to the
+main bot, where a reply comes back to you.
 
 To add one, make a new bot in @BotFather (`/newbot`), open it and press **Start**, then paste its
 token under **Questions bot** or **Notifications bot** on the Telegram page and press **Save**. It

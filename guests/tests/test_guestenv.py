@@ -158,3 +158,24 @@ def test_env_example_names_every_setting_and_holds_no_secret():
     values = ge.parse(text)
     assert not values.get("GUEST_BOT_TOKEN") and not values.get("OWNER_TG_ID")
     assert not values.get("GUESTS_DOMAIN")      # unfilled: doctor says "not set"
+
+
+@pytest.mark.parametrize("dead,taken", [((), "3:NOTE"), (("3:NOTE",), "2:MAIN"), (("3:NOTE", "2:MAIN"), "1:T")])
+def test_a_silent_bot_is_stood_in_for_by_the_next(tmp_path, monkeypatch, dead, taken):
+    conf = tmp_path / "telegram.json"
+    conf.write_text(json.dumps({"token": "2:MAIN", "owner": "42", "notify_token": "3:NOTE"}))
+    monkeypatch.setenv("AGENTKENNEL_TG_CONF", str(conf))
+    got = []
+
+    def post(url, data, timeout):
+        token = url.split("/bot")[1].split("/")[0]
+        if token in dead:
+            raise OSError("401")
+        got.append(token)
+    say = lambda: ge.notify_owner("hi", settings={"GUEST_BOT_TOKEN": "1:T", "OWNER_TG_ID": "42"}, post=post)  # noqa: E731
+    say()
+    assert got == [taken]
+    assert bool(ge.tg_bots.silent_since("notify")) == bool(dead)
+    dead = ("1:T", "2:MAIN", "3:NOTE")
+    with pytest.raises(OSError):
+        say()

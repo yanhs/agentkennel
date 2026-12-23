@@ -72,6 +72,7 @@ class Questions:
             await app.start()
         except Exception as ex:          # noqa: BLE001 — its text may carry the token
             log.warning("questions bot did not start: %s", type(ex).__name__)
+            tg_bots.answered(NAME, False)
             self._again = time.monotonic() + TRY_AGAIN
             if app is not None:
                 await self._end(app)
@@ -121,7 +122,9 @@ class Questions:
                                                 reply_markup=markup)
         except Exception as ex:          # noqa: BLE001
             log.warning("questions bot did not send: %s", type(ex).__name__)
+            tg_bots.answered(NAME, False)
             return None
+        tg_bots.answered(NAME, True)
         if aid:
             if chat_id is not None:
                 self.home[aid] = chat_id

@@ -39,6 +39,7 @@ from typing import Callable, Dict, Mapping, Optional
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))   # the checkout: envcompat.py
 import envcompat  # noqa: E402  (AGENTKENNEL_*, then the old AGENTDECK_*)
+import tg_bots  # noqa: E402
 KEYS = ("GUESTS_DOMAIN", "GUEST_BOT_TOKEN", "OWNER_TG_ID", "SERVER_IP", "CF_TOKEN_FILE",
         "CF_ZONE", "GUESTS_NOTIFY_CMD", "GUEST_IMAGE", "GUESTS_LANG", "GUESTS_LOCALE_DIR",
         "GUESTS_WEB", "GUESTS_FILES_PORT", "GUESTS_CADDY_ADMIN", "GUESTS_CERT_WAIT")
@@ -138,13 +139,22 @@ def _admin_bot(path: Optional[Path] = None) -> Optional[Dict]:
     return None
 
 
+def _bridge_token(owner: str) -> str:
+    """The main bot's token when a systemd service runs the bridge: it is in AgentKennel's .env."""
+    try:
+        conf = parse((HERE.parent / ".env").read_text())
+    except OSError:
+        return ""
+    return conf.get("TG_BRIDGE_TOKEN") or "" if conf.get("TG_BRIDGE_OWNER") == str(owner) else ""
+
+
 def notify_owner(text: str, settings: Optional[Mapping[str, str]] = None,
                  run: Callable = subprocess.run, post: Callable = _post,
                  admin_conf: Optional[Path] = None) -> None:
     """Tell the owner: GUESTS_NOTIFY_CMD if set, else the owner's own bot (AgentKennel's
     Telegram page, when its owner is OWNER_TG_ID; its notifications bot when one is set
-    there), else the guest bot -> OWNER_TG_ID.
-    Raises when it could not (the callers log it; a guest's request never waits on it)."""
+    there), else the guest bot -> OWNER_TG_ID. A bot that doesn't take it is stood in for by
+    the next one. Raises when none did (the callers log it; a guest's request never waits on it)."""
     s = load() if settings is None else settings
     cmd = s.get("GUESTS_NOTIFY_CMD")
     if cmd:
@@ -154,11 +164,25 @@ def notify_owner(text: str, settings: Optional[Mapping[str, str]] = None,
         return
     token, owner = s.get("GUEST_BOT_TOKEN"), s.get("OWNER_TG_ID")
     admin = _admin_bot(admin_conf)
+    bots, note = [token], None
     if owner and admin and str(admin.get("owner")) == str(owner):
         # the admin's own bot (decision 27.10.2026), or its notifications bot (12.11.2026)
-        token = admin.get("notify_token") or admin["token"]
-    if not (token and owner):
+        note = admin.get("notify_token")
+        bots = [note, admin.get("token") or _bridge_token(owner), token]
+    bots = [t for t in bots if t]
+    if not (bots and owner):
         raise RuntimeError("nowhere to send: set GUEST_BOT_TOKEN + OWNER_TG_ID "
                            "(or GUESTS_NOTIFY_CMD) in guests/.env")
-    post(f"https://api.telegram.org/bot{token}/sendMessage",
-         {"chat_id": owner, "text": text}, timeout=30)
+    for n, tok in enumerate(bots):
+        try:
+            post(f"https://api.telegram.org/bot{tok}/sendMessage",
+                 {"chat_id": owner, "text": text}, timeout=30)
+        except (OSError, ValueError):
+            if tok == note:
+                tg_bots.answered("notify", False)
+            if n == len(bots) - 1:
+                raise
+            continue
+        if tok == note:
+            tg_bots.answered("notify", True)
+        return

@@ -13,6 +13,8 @@ All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 - **Each token is checked when you save it, and has a Send test button.** An error says what to do. One bot can't
   be used twice, and a saved token is no longer shown in the page, only the bot's number. A separate
   **Remove** button replaces emptying the notifications field.
+- **A notifications bot that doesn't answer no longer swallows messages.** Guests' alerts and update results went to
+  that bot only; now the main bot takes over, and the Telegram page says since when the extra bot has been silent.
 - `tg_tell.py --notify`: a message from an agent that needs no reply; it goes to the notifications bot.
 - `tg_tell.py` and `tracker.py ask --tg` now also work when the bot was set up on the Telegram page only
   (before, they needed the token in `.env`).

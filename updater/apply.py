@@ -139,7 +139,7 @@ def run_setup(install_dir):
 
 
 DEFAULTS = dict(check_plan=check_plan, restart=do_restart, healthy=services.healthy,
-                setup=run_setup, send=notify.send, target=notify.target)
+                setup=run_setup, send=notify.send, targets=notify.targets)
 
 
 def update(install_dir, tag, auto=False, panel_pid=None, repo=None, home=None, deps=None):
@@ -286,11 +286,13 @@ def _read(p):
 
 
 def _tell(result, install_dir, dp):
-    t = dp["target"](install_dir)
-    if not t:
-        return "not set up"
-    ok, why = dp["send"](t[0], t[1], notify.message(result))
-    return "sent" if ok else f"failed: {why}"
+    said = "not set up"
+    for token, chat in dp["targets"](install_dir):       # the next bot stands in for a silent one
+        ok, why = dp["send"](token, chat, notify.message(result))
+        if ok:
+            return "sent"
+        said = f"failed: {why}"
+    return said
 
 
 def main(argv=None):

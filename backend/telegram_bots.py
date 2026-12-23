@@ -48,6 +48,7 @@ def tg_set_bot(role, token):
         return tg_bots.Refused("Not saved. " + tg.tg_explain(why))
     # the owner goes with it: under systemd this file may not have the main bot at all
     tg.tg_save({**cfg, "owner": cfg.get("owner") or owner, tg_bots.KEYS[role]: token})
+    tg_bots.answered(role, True)
     if role == "questions" and not (tg.tg_systemd_active() or tg.tg_running()):
         return "Saved, and it has written to you. Its buttons work once the main bot is started."
     return f"Saved: your {name} has just written to you."
@@ -57,6 +58,7 @@ def tg_remove_bot(role):
     cfg = tg.tg_load()
     cfg.pop(tg_bots.KEYS[role], None)
     tg.tg_save(cfg)
+    tg_bots.answered(role, True)
     return f"Removed. {'Questions' if role == 'questions' else 'Notifications'} come to your main bot again."
 
 
@@ -68,6 +70,8 @@ def tg_test_bot(role):
         return tg_bots.Refused(f"There is no {tg_bots.NAMES[role]} yet: save it first.")
     base = tg.tg_api_base() if role == "main" else ""
     ok, why = tg.tg_send(token, owner, TG_TESTS[role], *([base] if base else []))
+    if role != "main":
+        tg_bots.answered(role, ok)
     return "Sent: look in Telegram." if ok else tg_bots.Refused(tg.tg_explain(why))
 
 

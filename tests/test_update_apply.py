@@ -36,7 +36,7 @@ class Fake:
             restart=lambda plan: (self.calls.append("restart") or (self._restart, "restarted")),
             healthy=self.healthy,
             setup=lambda d: [{"step": "guard hooks", "ok": self._setup, "detail": "d"}],
-            target=lambda d: ("1:t", "42") if self._tell else None,
+            targets=lambda d: [("1:t", "42")] if self._tell else [],
             send=lambda tok, chat, text: (self.calls.append(("tg", text)) or (True, "")))
 
     def healthy(self, url, version, timeout=90):

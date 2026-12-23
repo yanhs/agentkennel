@@ -171,6 +171,8 @@ def tell(aid: str, text: str, qid: str | None = None, sender=None, store=None,
         mid, last = None, n == len(chunks) - 1
         if own and not via:
             mid = say(own, part if pin_token else tg_notices.notice_text(sign, part), "", last)
+            if not pin_token:
+                tg_bots.answered("questions" if ask_token else "notify", mid is not None)
             if mid is not None:
                 own_ids.append(mid)
                 continue

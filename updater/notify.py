@@ -29,8 +29,8 @@ def _env_file(path):
     return out
 
 
-def target(install_dir, env=None):
-    """(token, chat id) or None."""
+def targets(install_dir, env=None):
+    """[(token, chat id)]: the bot to use first, then the ones that stand in for it."""
     env = os.environ if env is None else env
     conf = (env.get("AGENTKENNEL_TG_CONF") or env.get("AGENTDECK_TG_CONF")
             or os.path.join(install_dir, ".sessions", "telegram.json"))
@@ -39,11 +39,16 @@ def target(install_dir, env=None):
     except (OSError, ValueError):
         cfg = {}
     # (the main bot's token may be in .env while the notifications bot is set on the page)
-    if isinstance(cfg, dict) and (cfg.get("notify_token") or cfg.get("token")) and cfg.get("owner"):
-        return cfg.get("notify_token") or cfg["token"], str(cfg["owner"])
+    cfg = cfg if isinstance(cfg, dict) else {}
+    found = [(cfg.get(k), cfg.get("owner")) for k in ("notify_token", "token")]
     dot = _env_file(os.path.join(install_dir, ".env"))
-    token, owner = dot.get("TG_BRIDGE_TOKEN"), dot.get("TG_BRIDGE_OWNER")
-    return (token, str(owner)) if token and owner else None
+    found.append((dot.get("TG_BRIDGE_TOKEN"), dot.get("TG_BRIDGE_OWNER")))
+    return list(dict.fromkeys((t, str(o)) for t, o in found if t and o))
+
+
+def target(install_dir, env=None):
+    """(token, chat id) or None."""
+    return next(iter(targets(install_dir, env)), None)
 
 
 def _plain(markdown):

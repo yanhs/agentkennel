@@ -1,6 +1,7 @@
 """The /telegram page: three bots, one form each. No token ever goes back into the page.
 
 Part of status_server (the facade re-exports every name here)."""
+import time
 from html import escape
 
 import tg_bots
@@ -44,6 +45,10 @@ def _section(role, cfg, note):
     token = cfg.get(tg_bots.KEYS[role]) or ""
     more = _button("test", "Send test") + _button("remove", "Remove") if token else ""
     state = "" if token else f'<p class="sub">{unset}</p>'
+    since = tg_bots.silent_since(role) if token else 0
+    if since:
+        state = (f'<p class="err">This bot has not taken messages since {time.strftime("%d %b, %H:%M", time.localtime(since))}; '
+                 'they come to your main bot. Press Send test to see why, or paste its token again.</p>')
     return (f'<section><form method="POST" action="/telegram"><input type="hidden" name="bot" value="{role}">'
             f'<h2>{title} <small>optional</small></h2><p class="sub">{about}</p>{state}{_token_field(role, token)}'
             f'<div class="row">{_button("save", "Save", quiet=False)}{more}</div>{note}</form></section>')

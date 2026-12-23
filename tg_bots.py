@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 
 import envcompat
 import tg_pins
@@ -53,6 +54,31 @@ def save(cfg: dict, path: str) -> None:
     with os.fdopen(fd, "w") as f:
         json.dump(cfg, f)
     os.replace(tmp, path)
+
+
+def _state_path() -> str:
+    return conf_path() + ".state"
+
+
+def answered(role: str, ok: bool) -> None:
+    """Remember that an extra bot did not take a message, until it does: the page says it."""
+    try:
+        state = load(_state_path())
+        if ok == (role not in state):
+            return
+        if ok:
+            state.pop(role)
+        else:
+            state[role] = int(time.time())
+        save(state, _state_path())
+    except OSError:                    # a sender that may not write here: the message matters more
+        pass
+
+
+def silent_since(role: str) -> int:
+    """When this bot stopped taking messages (the main one stands in for it); 0 = it is fine."""
+    since = load(_state_path()).get(role)
+    return since if isinstance(since, int) else 0
 
 
 def mask(token: str) -> str:

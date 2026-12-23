@@ -139,3 +139,21 @@ def test_the_settings_are_replaced_whole(tmp_path):
     tg_bots.save({"token": MAIN}, path)
     assert tg_bots.load(path) == {"token": MAIN} and os.listdir(tmp_path / "s") == ["telegram.json"]
     assert os.stat(path).st_mode & 0o777 == 0o600
+
+
+def test_the_page_says_when_a_bot_is_silent_until_it_answers(tg, monkeypatch):
+    import status_server as ss
+    from backend import telegram_page as page
+    monkeypatch.setattr(ss, "TG_CONF", tg_bots.conf_path())
+    tg.conf(**BOTH)
+    says = "has not taken messages since"
+    assert says not in ss.tg_render()
+    tg.down.add(NOTE)
+    assert tg.tell("--notify", "disk is fine") == 0
+    assert tg.sent[-1][0] == MAIN and "disk is fine" in tg.sent[-1][1]
+    html = page.tg_render()
+    assert html.count(says) == 1 and html.index("Notifications bot") < html.index(says)
+    assert "NOTE" not in html
+    tg.down.clear()
+    assert tg.tell("--notify", "again") == 0 and tg.sent[-1][0] == NOTE
+    assert says not in page.tg_render()
