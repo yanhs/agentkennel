@@ -242,27 +242,28 @@ def test_otherwise_a_detached_child_in_a_session_of_its_own(spawn, monkeypatch):
     assert kw["start_new_session"] is True and cmd[-1] == "--auto"
 
 
-def test_an_install_with_the_doors_open_says_which_command_closes_them(U, monkeypatch, tmp_path):
+def test_an_install_with_the_doors_open_says_which_command_closes_them(U, monkeypatch):
     """The update button can't rewrite system services: until install.sh runs once more, the
     terminals listen on 127.0.0.1 without a login of their own."""
-    monkeypatch.setattr(U, "_HERE", str(tmp_path))
-    rec = {"DIR": str(tmp_path)}
+    home = "/srv/agentkennel"        # not tmp_path: that one may itself be too long for a socket
+    monkeypatch.setattr(U, "_HERE", home)
+    rec = {"DIR": home}
     monkeypatch.setattr(U.upd_setup, "install_record", lambda *a: rec)
     monkeypatch.delenv("AGENTKENNEL_RUN", raising=False)
-    assert U.upd_state()["doors"] == f"{tmp_path}/install.sh"
-    monkeypatch.setenv("AGENTKENNEL_RUN", str(tmp_path / ".sessions" / "run"))
+    assert U.upd_state()["doors"] == f"{home}/install.sh"
+    monkeypatch.setenv("AGENTKENNEL_RUN", f"{home}/.sessions/run")
     assert U.upd_state()["doors"] == ""                      # closed
     monkeypatch.delenv("AGENTKENNEL_RUN")
     rec["DIR"] = "/somewhere/else"
     assert U.upd_state()["doors"] == ""                      # not install.sh's: it can't help
-    rec["DIR"] = str(tmp_path / ("x" * 90))
+    rec["DIR"] = home + "x" * 90
     monkeypatch.setattr(U, "_HERE", rec["DIR"])
     s = U.upd_state()                                        # no socket fits there: install.sh can't
     assert s["doors"] == "" and s["doors_stay"] == "its folder's path is too long"      # but it is said
-    rec["DIR"] = str(tmp_path / "my agents")
+    rec["DIR"] = "/srv/my agents"
     monkeypatch.setattr(U, "_HERE", rec["DIR"])
     assert U.upd_state()["doors_stay"] == "its folder's path has a space in it"
-    rec["DIR"] = str(tmp_path)
+    rec["DIR"] = home
     monkeypatch.setattr(U, "_HERE", rec["DIR"])
     assert U.upd_state()["doors_stay"] == ""
 

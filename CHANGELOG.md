@@ -2,7 +2,7 @@
 
 All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 
-## Unreleased
+## v2.11.0 — Other accounts on the machine can no longer reach your terminals: run install.sh once more
 
 - **Run `install.sh` once more after this update. Until you do, other accounts on this machine can reach your
   terminals.** On a server install the terminals, the API, the task board, uploads and Caddy's own control listened on
