@@ -593,8 +593,15 @@ def pane_argv(e, home=None, claude_bin=None, entries=None):
     name = session_name(e, _dashboard_entries() if entries is None else entries)
     # its own session-only effort, and its own model when that is not the saved default
     # (one terminal's /model saves the default for all: own_model.py, 21.12.2026)
-    return [claude, flag, u, "--dangerously-skip-permissions", *(("--name", name) if name else ()),
+    return [claude, flag, u, *permission_flags(), *(("--name", name) if name else ()),
             *((effort_flags(transcript) + _model_flags(transcript, home)) if have else ())]
+
+
+def permission_flags():
+    """Agents don't stop to ask before each command, unless AGENTKENNEL_PERMISSIONS=ask: Claude Code
+    then starts in its own default mode. A value we don't know counts as ask, the careful one."""
+    mode = (envcompat.get("PERMISSIONS") or "bypass").strip().lower()
+    return ["--dangerously-skip-permissions"] if mode == "bypass" else []
 
 
 def _model_flags(transcript, home):

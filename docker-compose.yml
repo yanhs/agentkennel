@@ -32,6 +32,8 @@ services:
       # terminal waiting on its own timer stays loaded until the timer fires.
       # On by default; AGENTKENNEL_GUARDS=0 turns them off (removed on the next start).
       AGENTKENNEL_GUARDS: "${AGENTKENNEL_GUARDS:-${AGENTDECK_GUARDS:-1}}"
+      # ask: Claude Code asks before each command (the default is not to ask)
+      AGENTKENNEL_PERMISSIONS: "${AGENTKENNEL_PERMISSIONS:-}"
     volumes:
       # the agents' Claude login — stored here; sign in once in a dashboard terminal (no
       # Claude needed on the host), and it's reused on every restart.

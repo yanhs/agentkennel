@@ -8,13 +8,15 @@ silent loop from STAGED data. One story, four captions:
 
     python3 tests/make_loop.py [--out DIR] [--keep]
 
-Writes DIR/loop.gif (README), loop.mp4 + loop.webm (site), loop-poster.webp (frame 0) and the
+Writes DIR/loop.gif (README), loop.mp4 + loop.webm (site), loop-poster.webp (frame 0), the same
+four named loop-phone.* for narrow screens (the phone panel, readable at 360 px), and the
 stills in STILLS (desktop and phone, dark and light). The board is the real one: the click goes
 through its own server code; only the typing into a terminal is replaced (there is no terminal).
 Same staged data and helpers as make_demo.py / make_screenshots.py; Cyrillic fails the run."""
 from __future__ import annotations
 
 import html
+import io
 import json
 import re
 import shutil
@@ -27,8 +29,9 @@ import make_demo as md  # noqa: E402
 import make_hero as mh  # noqa: E402
 import make_screenshots as ms  # noqa: E402
 
-W, H = 1200, 682            # captured at 2x; the site's frame is 1600x910, the same shape
-SITE_W, SITE_H, GIF_W = 1600, 910, 1000
+W, H, STRIP = 1200, 618, 64  # captured at 2x; STRIP: the caption's own band above the picture
+SITE_W, SITE_H, GIF_W = 1600, 910, 1000        # W x (H + STRIP) has the site frame's shape
+PW, PH, PSTRIP = 390, 640, 100                 # the phone version, for narrow screens
 FPS, GIF_FPS = 13, 10
 ASKER, QID = "3f9a1c07", "q3a91c"
 STILLS = ("question-board-dark.png", "question-board-light.png", "question-phone-dark.png",
@@ -36,9 +39,49 @@ STILLS = ("question-board-dark.png", "question-board-light.png", "question-phone
 
 TOOL = ('<span class="dot">&#9679;</span> <span class="tool">Bash</span><span class="arg">({})</span>')
 RES = '  <span class="dim">&#9151;  </span>{}'
-CAPTION_CSS = """#demo-cap{font-size:27px!important;padding:14px 22px 14px 18px!important;left:50%!important;
-  transform:translateX(-50%);bottom:26px!important;white-space:nowrap}
-#demo-cap small{font-size:23px!important}#demo-cap i{width:11px!important;height:11px!important}"""
+STRIP_HTML = """<!doctype html><link rel=stylesheet
+href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600&display=swap"><style>
+body{margin:0;height:100vh;display:flex;align-items:center;gap:13px;padding:0 20px;box-sizing:border-box;
+  background:#1b1b2b;border-bottom:1px solid #818cf8;color:#fafafa;font:600 SIZE/1.25 Inter,sans-serif;letter-spacing:-.01em}
+i{flex:none;width:11px;height:11px;border-radius:50%;background:#818cf8;box-shadow:0 0 0 5px rgba(129,140,248,.25)}
+</style><i></i><span></span>"""
+
+
+class Loop(md.Film):
+    """A film whose caption has a band of its own on top: it covers nothing and is seen first."""
+
+    def __init__(self, workdir: Path, b, phone: bool):
+        super().__init__(workdir)
+        self.phone, self.strip = phone, None
+        size = {"width": PW, "height": PSTRIP} if phone else {"width": W, "height": STRIP}
+        self.page = b.new_context(viewport=size, device_scale_factor=ms.SCALE).new_page()
+        self.page.set_content(STRIP_HTML.replace("SIZE", "24px" if phone else "29px"), wait_until="load")
+
+    def say(self, text: str) -> None:
+        self.page.evaluate("t => { document.querySelector('span').textContent = t; return document.fonts.ready; }", text)
+        self.strip = self.page.screenshot()
+
+    def shot(self, pg, dur: float) -> None:
+        from PIL import Image
+        top, pic = (Image.open(io.BytesIO(x)).convert("RGB") for x in (self.strip, pg.screenshot()))
+        frame = Image.new("RGB", (pic.width, top.height + pic.height))
+        frame.paste(top, (0, 0))
+        frame.paste(pic, (0, top.height))
+        p = self.dir / f"f{len(self.frames):04d}.png"
+        frame.save(p)
+        self.frames.append((p, dur))
+
+
+def click(pg, film, sel, target=None) -> None:
+    """The cursor glides there (a finger on a phone just taps), a ring, the real click."""
+    loc = target or pg.locator(sel).first
+    loc.scroll_into_view_if_needed()
+    box = loc.bounding_box()
+    x, y = box["x"] + min(box["width"] / 2, 90), box["y"] + box["height"] / 2
+    if not film.phone:
+        md.cursor_to(pg, film, (x, y), steps=9)
+    md.ring(pg, film, x, y)
+    loc.tap() if film.phone else loc.click()
 
 
 def term_lines(term, *lines: str) -> None:
@@ -87,28 +130,30 @@ TG_CSS = md.TG_EXTRA_CSS + "code{font:13px 'JetBrains Mono',monospace;color:#b34
 
 
 def build(film, out: Path) -> None:
+    name, size, gif_w = (("loop-phone", (780, 1480), 640) if film.phone else ("loop", (SITE_W, SITE_H), GIF_W))
     lst = film.dir / "frames.txt"
     lst.write_text("".join(f"file '{p.name}'\nduration {d:.4f}\n" for p, d in film.frames)
                    + f"file '{film.frames[-1][0].name}'\n")
     src = ["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst)]
-    site = f"fps={FPS},scale={SITE_W}:{SITE_H}:flags=lanczos,format=yuv420p"
+    site = f"fps={FPS},scale={size[0]}:{size[1]}:flags=lanczos,format=yuv420p"
     md.run([*src, "-vf", site, "-c:v", "libx264", "-preset", "veryslow", "-crf", "26", "-tune", "stillimage",
-            "-movflags", "+faststart", "-an", str(out / "loop.mp4")])
+            "-movflags", "+faststart", "-an", str(out / f"{name}.mp4")])
     md.run([*src, "-vf", site, "-c:v", "libvpx-vp9", "-crf", "36", "-b:v", "0", "-row-mt", "1", "-an",
-            str(out / "loop.webm")])
-    md.run([*src, "-lavfi", f"fps={GIF_FPS},scale={GIF_W}:-2:flags=lanczos,split[a][b];"
+            str(out / f"{name}.webm")])
+    md.run([*src, "-lavfi", f"fps={GIF_FPS},scale={gif_w}:-2:flags=lanczos,split[a][b];"
             "[a]palettegen=max_colors=160:stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle",
-            "-loop", "0", str(out / "loop.gif")])
+            "-loop", "0", str(out / f"{name}.gif")])
     from PIL import Image
-    Image.open(film.frames[0][0]).convert("RGB").resize((SITE_W, SITE_H), Image.LANCZOS).save(
-        out / "loop-poster.webp", quality=86, method=6)
+    Image.open(film.frames[0][0]).convert("RGB").resize(size, Image.LANCZOS).save(
+        out / f"{name}-poster.webp", quality=86, method=6)
 
 
-def desktop(b, base, film, asks_path: Path) -> None:
+def panel(b, base, film, asks_path: Path) -> None:
     every = json.loads(asks_path.read_text())["asks"]
     asks_path.write_text(json.dumps({"asks": [q for q in every if q["id"] != QID]}))
     status = {}
-    ctx, pg, errs = ms.open_dashboard(b, base, width=W, height=H)
+    ctx, pg, errs = ms.open_dashboard(b, base, width=PW if film.phone else W, height=PH if film.phone else H,
+                                      mobile=film.phone, tasks_open=not film.phone)
 
     def lib(route):
         if route.request.method != "GET":
@@ -127,16 +172,15 @@ def desktop(b, base, film, asks_path: Path) -> None:
     term = next(f for f in pg.frames if f"arg={ASKER}" in f.url)
     ms.settle(pg)
     md.overlay(pg)
-    pg.add_style_tag(content=CAPTION_CSS)
 
     # 1. at work, then the question
-    md.caption(pg, "Your Claude Code agents, on your own server")
+    film.say("Your Claude Code agents, on your own server")
     for i in range(24):
         if i == 10:
             md.term_add(term, *md.NEW_AUTH_LINES[1])
         md.term_spin(term, i, 38 + i // 7, f"{1.2 + i * 0.03:.1f}k")
         film.shot(pg, 2 / FPS)
-    md.caption(pg, "One of them needs a decision")
+    film.say("One of them needs a decision")
     md.term_add(term, TOOL.format("./deploy.sh staging"), RES.format('<span class="ok">staging is up</span>'))
     film.shot(pg, 0.6)
     md.term_add(term, TOOL.format('tracker.py ask &quot;Deploy to production now?&quot; --options &quot;Deploy now|Wait for Monday&quot;'),
@@ -151,20 +195,18 @@ def desktop(b, base, film, asks_path: Path) -> None:
     screen = term.evaluate("() => document.body.innerHTML")
 
     # 2. the board
-    x, y = md.cursor_to(pg, film, "#tasksBtn", steps=8)
-    md.ring(pg, film, x, y)
-    pg.click("#tasksBtn")
+    click(pg, film, "#tasksBtn")
     board = pg.frame_locator("#wrap iframe >> visible=true")
     button = board.locator(f'.ask[data-id="{QID}"] .ask-opt').first
     button.wait_for()
     board_font(pg)
     ms.settle(pg)
-    md.caption(pg, "Every question is on one board.", "Answer with a button")
-    film.shot(pg, 2.2)
-    box = button.bounding_box()
-    x, y = md.cursor_to(pg, film, (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2), steps=10)
-    md.ring(pg, film, x, y)
-    button.click()
+    film.say("Every question is on one board. You press a button")
+    if film.phone:                                       # the whole question, not only its buttons
+        board.locator(f'.ask[data-id="{QID}"]').evaluate("e => e.scrollIntoView({block: 'end'})")
+        pg.wait_for_timeout(300)
+    film.shot(pg, 2.4)
+    click(pg, film, "", button)
     board.locator(f'.ask[data-id="{QID}"] .ask-opt').first.wait_for(state="detached")
     pg.wait_for_timeout(700)
     film.shot(pg, 1.5)
@@ -175,9 +217,7 @@ def desktop(b, base, film, asks_path: Path) -> None:
     q = next(a for a in json.loads(asks_path.read_text())["asks"] if a["id"] == QID)
     assert q["status"] == "answered" and q["answer"] == "Deploy now", q
     line = html.escape(asks.typed_line(q, q["answer"]))
-    x, y = md.cursor_to(pg, film, f'#list .card[data-sid="{ASKER}"] .proj', steps=8)
-    md.ring(pg, film, x, y)
-    pg.click(f'#list .card[data-sid="{ASKER}"] .proj')
+    click(pg, film, f'#list .card[data-sid="{ASKER}"] .proj')
     pg.frame_locator("#wrap iframe >> visible=true").locator(".box").wait_for()
     term = next(f for f in pg.frames if f"arg={ASKER}" in f.url)      # opened anew: the same screen again
     term.evaluate("h => { document.body.innerHTML = h; }", screen)
@@ -186,7 +226,7 @@ def desktop(b, base, film, asks_path: Path) -> None:
     pg.wait_for_timeout(500)
     md.hide_cursor(pg)
     look("working")
-    md.caption(pg, "The agent gets your answer and goes on")
+    film.say("The agent gets your answer and goes on")
     film.shot(pg, 1.5)
     term_lines(term, TOOL.format("./deploy.sh production"))
     film.shot(pg, 1.0)
@@ -199,30 +239,32 @@ def desktop(b, base, film, asks_path: Path) -> None:
 
 
 def telegram(b, film, states) -> None:
-    sctx = b.new_context(viewport={"width": W, "height": H}, device_scale_factor=ms.SCALE)
-    stage = sctx.new_page()
-    stage.set_content(md.STAGE_HTML % {"w": W, "h": H})
-    stage.add_style_tag(content=".side b{font-size:44px}.side{font-size:25px;width:560px}")
-    stage.evaluate("() => document.fonts.ready")
-    md.overlay(stage)
-    stage.add_style_tag(content=CAPTION_CSS + "#demo-cap{left:70px!important;transform:none}")
-    tw, th, k = 420, 720, 0.88
+    tw, th, k = (PW, PH, 1) if film.phone else (420, 690, 0.83)
     tctx = b.new_context(viewport={"width": tw, "height": th}, device_scale_factor=ms.SCALE)
     tg = tctx.new_page()
     tg.set_content(ms.tg_frame([], "14:02"))
-    tg.add_style_tag(content=TG_CSS)
+    tg.add_style_tag(content=TG_CSS + (f"body,.phone{{width:{PW}px}}" if film.phone else ""))
+    stage = tg
+    if not film.phone:
+        stage = b.new_context(viewport={"width": W, "height": H}, device_scale_factor=ms.SCALE).new_page()
+        stage.set_content(md.STAGE_HTML % {"w": W, "h": H})
+        stage.add_style_tag(content=".side b{font-size:44px}.side{font-size:25px;width:560px}")
+        stage.evaluate("() => document.fonts.ready")
+    md.overlay(stage)
     side = "<b>Away from the desk?</b>Agents ask in Telegram too. Tap a button, or reply by text or voice."
 
     def show(msgs, dur, hit=False):
         tg.evaluate("([h, hit]) => { document.querySelector('.chat').innerHTML = h;"
                     " if (hit) document.querySelector('.kbtn').classList.add('hit'); }", ["".join(msgs), hit])
         tg.wait_for_timeout(120)
-        md.stage_show(stage, [(md.data_url(tg.screenshot()), int(tw * k), int(th * k))], side)
+        if not film.phone:
+            md.stage_show(stage, [(md.data_url(tg.screenshot()), int(tw * k), int(th * k))], side)
         film.shot(stage, dur)
 
-    md.caption(stage, "Or answer from your phone")
-    show(states[0], 2.4)
-    kb, img = tg.locator(".kbtn").first.bounding_box(), stage.locator(".dev img").bounding_box()
+    film.say("Or answer in Telegram, from your phone")
+    show(states[0], 2.6)
+    kb = tg.locator(".kbtn").first.bounding_box()
+    img = {"x": 0, "y": 0} if film.phone else stage.locator(".dev img").bounding_box()
     md.ring(stage, film, img["x"] + (kb["x"] + kb["width"] / 2) * k, img["y"] + (kb["y"] + kb["height"] / 2) * k)
     show(states[0], 0.3, hit=True)
     show(states[1], 1.0)
@@ -230,7 +272,6 @@ def telegram(b, film, states) -> None:
     ms.check_english(tg, "telegram")
     ms.check_english(stage, "stage")
     tctx.close()
-    sctx.close()
 
 
 def stills(b, base, out: Path, states) -> None:
@@ -282,19 +323,22 @@ def main() -> int:
     import asks_deliver                                   # on the path since start_server
     asks_deliver.deliver = lambda aid, line: (True, "")     # staged: there is no terminal to type into
     states = tg_messages(every["asks"])
-    film = md.Film(work)
     with sync_playwright() as p:
         b = p.chromium.launch(args=["--font-render-hinting=none"])
         check_fonts(b)
         stills(b, base, out, states)
-        desktop(b, base, film, asks_path)
-        telegram(b, film, states)
+        for phone in (False, True):
+            asks_path.write_text(json.dumps(every))
+            (work / str(phone)).mkdir()
+            film = Loop(work / str(phone), b, phone)
+            panel(b, base, film, asks_path)
+            telegram(b, film, states)
+            build(film, out)
+            print(f"{'phone' if phone else 'wide'}: {len(film.frames)} frames, {film.seconds:.1f} s")
         b.close()
     if ms.PROBLEMS:
         print("PROBLEMS:\n  " + "\n  ".join(ms.PROBLEMS))
         return 1
-    build(film, out)
-    print(f"{len(film.frames)} frames, {film.seconds:.1f} s")
     for f in sorted(out.iterdir()):
         if f.is_file():
             print(f"  {f.name}: {f.stat().st_size // 1024} KB")

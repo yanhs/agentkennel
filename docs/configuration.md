@@ -13,6 +13,7 @@ Docker, put them in a `.env` next to `docker-compose.yml`.
 | Terminals (names, codes, order, archive) | `.sessions/library.json` | written by the dashboard; `AGENTKENNEL_LIBRARY` moves it |
 | A terminal's start, for `bin/pane` | `.sessions/launch/<code>` of the checkout | read once and removed; always next to `bin/pane` (`AGENTKENNEL_LIBRARY` does not move it: a pane's environment is the tmux server's) |
 | How many terminals stay loaded | `AGENTKENNEL_MAX_ACTIVE` env | default `12` |
+| Whether agents ask before each command | `AGENTKENNEL_PERMISSIONS` env | default: they don't (`--dangerously-skip-permissions`); `ask` starts Claude Code in its own default mode, for terminals opened after the change |
 | Working directory | `AGENTKENNEL_WORKDIR` env | where new terminals start; `install.sh`: `~/projects` (set it when installing to change it; re-runs keep it), Docker: `/work`, otherwise the directory above the repo |
 | Dashboard port (Docker) | `AGENTKENNEL_PORT` env | default `8765` |
 | Your own domain | `--https your-domain.com` or `AGENTKENNEL_SITE` env | its A record must point at the server |
