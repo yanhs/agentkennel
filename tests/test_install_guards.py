@@ -8,10 +8,7 @@ key and every hook the user added, and never overwrite a file it cannot parse.
 Also installs a short default ~/.claude/CLAUDE.md telling agents how to use the board —
 only when none exists.
 
-The default CLAUDE.md is read by every agent on every turn, so it stays short: under
-MAX_MD_LINES. The limit was 40 until 2.0.1, when the owner asked for the safety rules
-(secrets, signals, asking first) to go in too, and 60 until 2.0.2, when the "test first"
-rule joined them (the full file with every block is 62 lines); short is still the goal.
+The default CLAUDE.md is read by every agent on every turn, so it stays under MAX_MD_LINES.
 """
 import json
 import os
@@ -24,10 +21,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INSTALL = os.path.join(REPO, "hooks", "install_guards.py")
 HOOKS = os.path.join(REPO, "hooks")
 EXAMPLE = os.path.join(HOOKS, "settings.example.json")
-# the default CLAUDE.md stays short enough to be read whole (70 until the web rule, 31.10;
-# 80 until the small-files rule the owner asked for everywhere, 20.11; 90 until "dev first,
-# checks after" and the narrower test rule, 09.12)
-MAX_MD_LINES = 100
+MAX_MD_LINES = 70
 
 
 def run(tmp_path, *args, env=None):
@@ -258,8 +252,7 @@ def test_a_new_claude_md_carries_the_safety_rules(tmp_path):
                   "kill the PID you saved", "pkill -f", "killall",            # signals
                   "Ask first", "force-push", "one action only",               # ask first
                   "environment variables",                                    # don't print
-                  "reports its result",                                       # later jobs
-                  "on a copy", "you checked the result"):                     # risky, done
+                  "reports its result"):                                      # later jobs
         assert words in safety, words
     assert text.isascii() and len(text.splitlines()) < MAX_MD_LINES
     assert "tracker.py add-task" in text and "<!-- agentkennel-environment -->" in text
@@ -284,59 +277,67 @@ def test_a_persons_own_claude_md_gets_no_safety_rules(tmp_path):
     assert SAFETY_MARK not in md.read_text()
 
 
-TDD_MARK = "<!-- agentkennel-tdd -->"
-
-
-def test_a_new_claude_md_tells_the_agents_to_test_first(tmp_path):
-    """28.10.2026: the owner's agents write a test before the code because his own CLAUDE.md
-    says "TDD always"; AgentKennel's agents were never told. Asked to put it in the release."""
+def installed_md(tmp_path, start=None):
     md = tmp_path / "CLAUDE.md"
+    if start is not None:
+        md.write_text(start)
     r = run(tmp_path, "--claude-md", str(md), "--services-dir", "/work/.services")
     assert r.returncode == 0, r.stderr
-    text = md.read_text()
-    assert text.count(TDD_MARK) == 1
-    tdd = " ".join(text.split(TDD_MARK, 1)[1].split())
-    # 09.12.2026 the owner narrowed it: test first for bugs and what must never break, shared
-    # checks for the look, no tests that only remember a decision
-    for words in ("## Tests: what to test", 'before "done"', "reproduces it", "money",
-                  "sign-in", "shared checks", "only remember a decision",
-                  "fix the change, not the test"):
-        assert words in tdd, words
-    assert text.isascii() and len(text.splitlines()) < MAX_MD_LINES
-    for mark in (SAFETY_MARK, "<!-- agentkennel-environment -->", "<!-- agentkennel-services -->"):
-        assert text.count(mark) == 1, mark
+    return md.read_text()
 
 
-def test_a_claude_md_agentkennel_wrote_earlier_gets_test_first_once(tmp_path):
-    """Sandboxes and servers set up before 2.0.2, including ones that already got the
-    safety block from 2.0.1."""
-    md = tmp_path / "CLAUDE.md"
-    md.write_text("# Working rules (AgentDeck)\n\n## Put multi-step work on the task board\n"
-                  "\n" + SAFETY_MARK + "\n## Safety: what never happens without the person\n")
-    for _ in range(2):
-        run(tmp_path, "--claude-md", str(md), "--services-dir", "/work/.services")
-    text = md.read_text()
-    assert text.startswith("# Working rules (AgentDeck)\n")
-    assert text.count(TDD_MARK) == 1 and text.count(SAFETY_MARK) == 1
+def headings(text):
+    return [line[3:] for line in text.splitlines() if line.startswith("## ")]
 
 
-def test_a_persons_own_claude_md_gets_no_test_first_rule(tmp_path):
-    md = tmp_path / "CLAUDE.md"
-    md.write_text("my own rules\n")
-    run(tmp_path, "--claude-md", str(md), "--services-dir", "/work/.services")
-    assert TDD_MARK not in md.read_text()
+def readme_section():
+    with open(os.path.join(REPO, "README.md")) as f:
+        return f.read().split("### What is written into your CLAUDE.md", 1)[1].split("\n**The guards**", 1)[0]
 
 
-def test_keeping_only_the_mark_line_opts_out_of_test_first(tmp_path):
-    """To drop the rule, delete the block but keep its mark line: it is not added back."""
-    md = tmp_path / "CLAUDE.md"
-    run(tmp_path, "--claude-md", str(md))
-    text = md.read_text()
-    head, tail = text.split(TDD_MARK, 1)
-    rest = tail.split("<!--", 1)
-    md.write_text(head + TDD_MARK + "\n" + ("<!--" + rest[1] if len(rest) > 1 else ""))
-    run(tmp_path, "--claude-md", str(md))
-    assert "## Tests: what to test" not in md.read_text() and TDD_MARK in md.read_text()
+def test_the_readme_lists_exactly_what_is_written(tmp_path):
+    """23.12.2026, a stranger's reading: the installer wrote its author's opinions on tests,
+    websites and file sizes into ~/.claude/CLAUDE.md. Only the product's rules go there, and
+    the README names every one of them."""
+    listed = [line.split("**")[1] for line in readme_section().splitlines() if line.startswith("- **")]
+    assert listed == headings(installed_md(tmp_path))
+
+
+def test_an_update_takes_the_retired_rules_out(tmp_path):
+    sys.path.insert(0, HOOKS)
+    import claude_md
+    import retired_rules as rr
+    fresh = installed_md(tmp_path)
+    services = fresh[fresh.index(claude_md.SERVICES_MARK):]
+    old = claude_md.CLAUDE_MD.format(tracker=os.path.join(REPO, "tasks-dashboard", "tracker.py"))
+    for mark, block in ((claude_md.ENV_MARK, claude_md.ENV_MD), (claude_md.SAFETY_MARK, rr.OLD_SAFETY_MD),
+                        (rr._TDD, rr.TDD_MD), (rr._DEV, rr.DEV_MD), (rr._LINKS, rr.LINKS_MD),
+                        (rr._WEB, rr.WEB_MD), (rr._FILES, rr.FILES_MD)):
+        old += "\n" + block.format(mark=mark)
+    assert installed_md(tmp_path, old + "\n" + services) == fresh        # as v2.9.0 left it
+
+
+@pytest.mark.parametrize("brand", ["agentkennel", "agentdeck"])
+def test_the_older_wordings_go_too(tmp_path, brand):
+    sys.path.insert(0, HOOKS)
+    import retired_rules as rr
+    text = "# Working rules (AgentDeck)\n"
+    for mark, was, now in rr.REPLACED:
+        if not now:
+            text += "\n" + was.format(mark=mark.replace("agentkennel", brand))
+    left = headings(installed_md(tmp_path, text + "\n## Mine\nkeep\n"))
+    assert left[0] == "Mine" and not {"Test first", "Links go last", "Small files"} & set(left)
+    assert len(left) == 4                                  # and environment, safety, services
+
+
+def test_a_retired_rule_the_person_edited_stays(tmp_path):
+    mine = "# Working rules (AgentKennel)\n\n<!-- agentkennel-tdd -->\n## Tests: my way\nOnly mine.\n"
+    assert "## Tests: my way\nOnly mine.\n" in installed_md(tmp_path, mine)
+
+
+def test_keeping_only_the_mark_line_opts_out(tmp_path):
+    text = installed_md(tmp_path, "# Working rules (AgentKennel)\n\n" + SAFETY_MARK + "\n")
+    assert text.count(SAFETY_MARK) == 1 and "## Safety" not in text
 
 
 def test_remove_never_touches_claude_md(tmp_path):
@@ -529,92 +530,8 @@ def test_installed_kill_guard_blocks_a_pattern_kill_that_hits_others(tmp_path):
         os.kill(pid, signal.SIGKILL)                      # the PID we saved
 
 
-LINKS_MARK = "<!-- agentkennel-links -->"
-
-
-# The block every version up to v2.2.5 wrote, word for word: an upgrade replaces it.
-OLD_LINKS_BLOCK = """{mark}
-## Links go last
-A link the person should open is the LAST line of your message, alone, with nothing after
-it: no period, bracket, quote or more text (chat apps glue the next character to the
-address and the link stops opening). Several links: one per line, all at the very end.
-"""
-
-
-def links_rule(text):
-    return " ".join(text.split(LINKS_MARK, 1)[1].split("<!--", 1)[0].split())
-
-
-def test_a_new_claude_md_says_nothing_touches_a_link(tmp_path):
-    """02.11.2026, the owner: all he ever asked is that nothing is glued to a link (a
-    bracket, a period): a space after it. "Links go last" (v2.0.3) was a misreading - a
-    link belongs where it is needed, in the sentence or the step."""
-    md = tmp_path / "CLAUDE.md"
-    r = run(tmp_path, "--claude-md", str(md), "--services-dir", "/work/.services")
-    assert r.returncode == 0, r.stderr
-    text = md.read_text()
-    assert text.count(LINKS_MARK) == 1
-    rule = links_rule(text)
-    for words in ("Nothing touches a link", "a space or a line break",
-                  "[text](url)", "where it is needed"):
-        assert words in rule, words
-    for wrong in ("LAST line", "at the very end", "goes last"):
-        assert wrong not in rule, wrong
-    assert text.isascii() and len(text.splitlines()) < MAX_MD_LINES
-    for mark in (TDD_MARK, SAFETY_MARK, "<!-- agentkennel-environment -->",
-                 "<!-- agentkennel-services -->"):
-        assert text.count(mark) == 1, mark
-
-
-@pytest.mark.parametrize("mark", [LINKS_MARK, "<!-- agentdeck-links -->"])
-def test_an_upgrade_replaces_the_old_links_last_block(tmp_path, mark):
-    md = tmp_path / "CLAUDE.md"
-    head = "# Working rules (AgentKennel)\n\n" + TDD_MARK + "\n## Test first\nkeep me\n\n"
-    tail = "\n## My own note\nkeep me too\n"
-    md.write_text(head + OLD_LINKS_BLOCK.format(mark=mark) + tail)
-    for _ in range(2):                                  # idempotent
-        assert run(tmp_path, "--claude-md", str(md), "--services-dir", "/work/.services").returncode == 0
-    text = md.read_text()
-    assert "Links go last" not in text and "LAST line" not in text
-    assert text.count(mark) == 1 and "Nothing touches a link" in text
-    assert text.startswith(head) and "## My own note\nkeep me too\n" in text
-
-
-def test_an_edited_old_links_block_is_left_alone(tmp_path):
-    """A person who changed the block made it theirs: only the exact old text is replaced."""
-    md = tmp_path / "CLAUDE.md"
-    edited = OLD_LINKS_BLOCK.format(mark=LINKS_MARK).replace("Several links", "Two or more links")
-    md.write_text("# Working rules (AgentKennel)\n\n" + edited)
-    run(tmp_path, "--claude-md", str(md), "--services-dir", "/work/.services")
-    assert "Two or more links" in md.read_text()
-
-
-def test_a_persons_own_claude_md_keeps_its_links_text(tmp_path):
-    md = tmp_path / "CLAUDE.md"
-    md.write_text("my own rules\n\n" + OLD_LINKS_BLOCK.format(mark=LINKS_MARK))
-    run(tmp_path, "--claude-md", str(md), "--services-dir", "/work/.services")
-    assert "Links go last" in md.read_text()
-
-
-def test_a_claude_md_agentkennel_wrote_earlier_gets_the_links_rule_once(tmp_path):
-    md = tmp_path / "CLAUDE.md"
-    md.write_text("# Working rules (AgentDeck)\n\n" + TDD_MARK + "\n## Test first\n")
-    for _ in range(2):
-        run(tmp_path, "--claude-md", str(md), "--services-dir", "/work/.services")
-    text = md.read_text()
-    assert text.count(LINKS_MARK) == 1 and text.count(TDD_MARK) == 1
-
-
-def test_a_persons_own_claude_md_gets_no_links_rule(tmp_path):
-    md = tmp_path / "CLAUDE.md"
-    md.write_text("my own rules\n")
-    run(tmp_path, "--claude-md", str(md), "--services-dir", "/work/.services")
-    assert LINKS_MARK not in md.read_text()
-
-
 # ── marks written before v2.1.0 (<!-- agentdeck-… -->) still count ──────────────────
-OLD_MARKS = ("<!-- agentdeck-environment -->", "<!-- agentdeck-safety -->",
-             "<!-- agentdeck-tdd -->", "<!-- agentdeck-links -->", "<!-- agentdeck-services -->")
+OLD_MARKS = ("<!-- agentdeck-environment -->", "<!-- agentdeck-safety -->", "<!-- agentdeck-services -->")
 NEW_MARKS = tuple(m.replace("agentdeck", "agentkennel") for m in OLD_MARKS)
 
 
@@ -637,13 +554,7 @@ def test_old_marks_count_as_present_and_no_block_is_added_twice(tmp_path, header
     for _ in range(2):
         r = run(tmp_path, "--claude-md", str(md), "--services-dir", "/work/.services")
         assert r.returncode == 0, r.stderr
-    after = md.read_text()
-    # only the blocks that came after the rename are added (web 31.10, dev-first 09.12), once
-    added = after[len(before):]
-    assert after.startswith(before) and added.startswith("<!-- agentkennel-")
-    for m in ("<!-- agentkennel-web -->", "<!-- agentkennel-dev-first -->"):
-        assert after.count(m) == 1, m
-    assert not any(m in after for m in NEW_MARKS)
+    assert md.read_text() == before
 
 
 def test_an_old_mark_line_alone_still_opts_out(tmp_path):
@@ -654,149 +565,3 @@ def test_an_old_mark_line_alone_still_opts_out(tmp_path):
     text = md.read_text()
     assert "## Safety" not in text and "<!-- agentkennel-safety -->" not in text
     assert text.count("<!-- agentkennel-environment -->") == 1      # missing ones still come
-
-
-WEB_MARK = "<!-- agentkennel-web -->"
-
-
-def test_a_new_claude_md_builds_websites_with_nextjs(tmp_path):
-    """31.10.2026, the owner: sites are made on a modern stack - Next.js; the rest is the
-    agent's choice. Every AgentKennel and every guest sandbox gets it."""
-    md = tmp_path / "CLAUDE.md"
-    r = run(tmp_path, "--claude-md", str(md), "--services-dir", "/work/.services")
-    assert r.returncode == 0, r.stderr
-    text = md.read_text()
-    assert text.count(WEB_MARK) == 1
-    web = " ".join(text.split(WEB_MARK, 1)[1].split())
-    for words in ("Next.js", "TypeScript", "Tailwind", "create-next-app", "rendered on the server",
-                  "existing site keeps its stack"):
-        assert words in web, words
-    assert text.isascii() and len(text.splitlines()) < MAX_MD_LINES
-
-
-OLD_WEB_BLOCK = """{mark}
-## Websites: Next.js
-A new website or web app is built with Next.js on TypeScript with Tailwind CSS
-(`npx create-next-app@latest`), not hand-written HTML and scripts or a server-side
-template engine. Pages people should find (a landing, articles) are rendered on the
-server, so search engines and link previews see them. An existing site keeps its stack
-unless the person asks to move it.
-"""
-
-
-def test_the_web_rule_says_one_header_on_every_page(tmp_path):
-    """02.11.2026, the owner: a site came out with one header on the landing and another on
-    the other pages (the menu changed on a click). Into the agents' rules, everywhere."""
-    md = tmp_path / "CLAUDE.md"
-    run(tmp_path, "--claude-md", str(md), "--services-dir", "/work/.services")
-    text = md.read_text()
-    web = " ".join(text.split(WEB_MARK, 1)[1].split("<!--", 1)[0].split())
-    for words in ("one header, one menu and one footer", "every page, the landing included",
-                  "going from page to page"):
-        assert words in web, words
-    assert text.isascii() and len(text.splitlines()) < MAX_MD_LINES
-
-
-@pytest.mark.parametrize("mark", [WEB_MARK, "<!-- agentdeck-web -->"])
-def test_an_upgrade_replaces_the_old_web_block(tmp_path, mark):
-    md = tmp_path / "CLAUDE.md"
-    md.write_text("# Working rules (AgentKennel)\n\n" + OLD_WEB_BLOCK.format(mark=mark) + "\n## Mine\nkeep\n")
-    for _ in range(2):
-        run(tmp_path, "--claude-md", str(md), "--services-dir", "/work/.services")
-    text = md.read_text()
-    assert "one header, one menu and one footer" in text and text.count(mark) == 1
-    assert "## Mine\nkeep\n" in text
-
-
-def test_a_claude_md_agentkennel_wrote_earlier_gets_the_web_rule_once(tmp_path):
-    md = tmp_path / "CLAUDE.md"
-    md.write_text("# Working rules (AgentKennel)\n\n" + LINKS_MARK + "\n## Links\n")
-    for _ in range(2):
-        run(tmp_path, "--claude-md", str(md), "--services-dir", "/work/.services")
-    assert md.read_text().count(WEB_MARK) == 1
-
-
-def test_a_persons_own_claude_md_gets_no_web_rule(tmp_path):
-    md = tmp_path / "CLAUDE.md"
-    md.write_text("my own rules\n")
-    run(tmp_path, "--claude-md", str(md), "--services-dir", "/work/.services")
-    assert WEB_MARK not in md.read_text()
-
-
-FILES_MARK = "<!-- agentkennel-small-files -->"
-
-
-def test_agents_split_code_into_small_files(tmp_path):
-    """20.11.2026, the owner: code goes into small files from the start, one job per file
-    (the panel had grown a 3,500-line server and two 3,260-line copies of its page).
-    Into the agents' rules, everywhere: every AgentKennel and every guest sandbox."""
-    md = tmp_path / "CLAUDE.md"
-    r = run(tmp_path, "--claude-md", str(md), "--services-dir", "/work/.services")
-    assert r.returncode == 0, r.stderr
-    text = md.read_text()
-    assert text.count(FILES_MARK) == 1
-    block = " ".join(text.split(FILES_MARK, 1)[1].split("<!--", 1)[0].split())
-    for words in ("small files", "one job per file", "500 lines", "No copies of a file"):
-        assert words in block, words
-    assert text.isascii() and len(text.splitlines()) < MAX_MD_LINES
-    run(tmp_path, "--claude-md", str(md), "--services-dir", "/work/.services")
-    assert md.read_text().count(FILES_MARK) == 1          # added once, not on every run
-
-
-OLD_TDD_BLOCK = """{mark}
-## Test first
-Every code change starts with a test that fails for the right reason, then the code
-that makes it pass, then the whole test suite, and the result is shown before you say
-"done". A bug fix starts with a test that reproduces the bug. If your change breaks an
-existing test, fix the change, not the test. Skip only for docs, config values and
-one-off commands.
-"""
-
-
-@pytest.mark.parametrize("mark", [TDD_MARK, "<!-- agentdeck-tdd -->"])
-def test_an_upgrade_replaces_the_old_test_first_block(tmp_path, mark):
-    """v2.0.2-v2.8.3 wrote "Test first" for every change; the owner's 09.12 rule replaces it,
-    in files AgentKennel wrote and nobody edited."""
-    md = tmp_path / "CLAUDE.md"
-    md.write_text("# Working rules (AgentKennel)\n\n" + OLD_TDD_BLOCK.format(mark=mark) + "\n## Mine\nkeep\n")
-    for _ in range(2):
-        run(tmp_path, "--claude-md", str(md), "--services-dir", "/work/.services")
-    text = md.read_text()
-    assert "## Tests: what to test" in text and "## Test first" not in text
-    assert text.count(mark) == 1 and "## Mine\nkeep\n" in text
-
-
-def test_an_edited_test_first_block_is_left_alone(tmp_path):
-    md = tmp_path / "CLAUDE.md"
-    md.write_text("# Working rules (AgentKennel)\n\n" + TDD_MARK + "\n## Test first\nmy own words\n")
-    run(tmp_path, "--claude-md", str(md))
-    assert "my own words" in md.read_text() and "## Tests: what to test" not in md.read_text()
-
-
-DEV_MARK = "<!-- agentkennel-dev-first -->"
-
-
-def test_the_agents_are_told_dev_first_checks_after(tmp_path):
-    """09.12.2026 the owner: a change asked for is on dev in a minute, tests after the merge,
-    the full set only before live."""
-    md = tmp_path / "CLAUDE.md"
-    run(tmp_path, "--claude-md", str(md), "--services-dir", "/work/.services")
-    text = md.read_text()
-    assert text.count(DEV_MARK) == 1
-    dev = " ".join(text.split(DEV_MARK, 1)[1].split("<!--", 1)[0].split())
-    for words in ("## Dev first, checks after", "a minute or two", "no test cycle first",
-                  "run after", "gate before live, never before dev"):
-        assert words in dev, words
-    assert text.isascii() and len(text.splitlines()) < MAX_MD_LINES
-
-
-def test_an_older_claude_md_gets_dev_first_once_and_a_persons_own_gets_none(tmp_path):
-    md = tmp_path / "CLAUDE.md"
-    md.write_text("# Working rules (AgentKennel)\n\n" + TDD_MARK + "\n## Test first\nmine\n")
-    for _ in range(2):
-        run(tmp_path, "--claude-md", str(md), "--services-dir", "/work/.services")
-    assert md.read_text().count(DEV_MARK) == 1
-    own = tmp_path / "own.md"
-    own.write_text("my own rules\n")
-    run(tmp_path, "--claude-md", str(own), "--services-dir", "/work/.services")
-    assert DEV_MARK not in own.read_text()

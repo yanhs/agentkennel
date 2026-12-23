@@ -4,9 +4,9 @@ An example set of standing rules for Claude Code agents that work on a server ar
 clock. Copy what fits into your own `~/.claude/CLAUDE.md` or a project's `CLAUDE.md` —
 Claude Code reads those files when a session starts; it does not read this one.
 
-AgentKennel already writes a short version of the safety, testing, dev-first and links rules into
-the `~/.claude/CLAUDE.md` it creates for its agents (see the README's Safety section).
-This file is the longer, editable form.
+These are one team's habits, not AgentKennel's rules: nothing here is installed. What AgentKennel
+does write into `~/.claude/CLAUDE.md` is listed in the README, under "What is written into your
+CLAUDE.md".
 
 ## Working style
 

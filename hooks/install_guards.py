@@ -44,193 +44,14 @@ import shlex
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+from claude_md import CLAUDE_MD, OWN_BLOCKS, OWN_HEADERS, SERVICES_MARK, SERVICES_MD, has_mark  # noqa: E402
+from retired_rules import refreshed  # noqa: E402
+
 REPO = os.path.dirname(HERE)
 GUARDS = ("guard_task_board.py", "guard_dont_stop.py", "hold_on_timer.py",
           "guard_kill.py", "guard_email.py", "guard_secrets.py")
-
-CLAUDE_MD = """\
-# Working rules (AgentKennel)
-
-## Put multi-step work on the task board
-Anything beyond a one-line change goes on the board BEFORE you start:
-
-    python3 {tracker} add-task <id> --title "..." --agent "claude"
-    python3 {tracker} add-item <id> "step"          # one per step
-    python3 {tracker} set-task <id> active
-
-Move the steps AS YOU GO, not at the end:
-
-    python3 {tracker} set <id> <item_index> active|done|blocked --note "..."
-
-When everything is done: `python3 {tracker} set-task <id> done`.
-A genuinely trivial edit: run `NO_BOARD=1 true` instead (the edit guard then stands down).
-
-## Do not stop in the middle of a task
-While your task is active on the board, do not end a turn with "continuing..." and
-nothing scheduled. Leave something that brings you back: a background command
-(run_in_background), a timer (ScheduleWakeup / CronCreate), a Monitor or a sub-agent.
-Otherwise close or park the task on the board.
-"""
-
-# What the agents must know about where they run. 27.10.2026 a sandbox agent, asked
-# whether changing the password and opening the web would stop the first terminal,
-# answered "I can't tell how your platform works". Every fact below is AgentKennel's.
-ENV_MARK = "<!-- agentkennel-environment -->"
-ENV_MD = """\
-{mark}
-## Where you run: an AgentKennel terminal
-The dashboard and the Telegram bot are two windows into the same terminals: closing
-them, logging in elsewhere or changing the password stops nothing. A terminal is one
-conversation; restart or reopening after an idle unload resumes it (claude --resume).
-A new terminal is a new conversation and sees no other: keep shared facts in files or memory.
-"""
-# The first line of the CLAUDE.md we write: how a file of ours is told from a person's
-# own. The product was called AgentDeck until 29.10.2026; files written then keep that
-# header and still get the newer blocks.
-OWN_HEADERS = ("# Working rules (AgentKennel)", "# Working rules (AgentDeck)")
-
-# What never happens without the person. 28.10.2026 an agent committed a server's IP and
-# Telegram ids into a public repo; 26.09 a `pkill -f` pattern closed every terminal. The
-# guard hooks (guard_secrets, guard_kill, guard_email) hold the same lines in code.
-SAFETY_MARK = "<!-- agentkennel-safety -->"
-SAFETY_MD = """\
-{mark}
-## Safety: what never happens without the person
-- Secrets and personal data (keys, tokens, passwords, IP addresses, phone numbers, user ids)
-  never go into a commit, a public file or a link. Add files by name (never `git add -A` or
-  `git add .`), read the diff before a push, use made-up values in tests.
-- Signals only to processes you started: kill the PID you saved. Never `pkill -f` or
-  `killall` by name: a pattern can match the terminals' tmux server and close them all.
-- Ask first: deleting what you did not create, force-push or rewriting pushed history,
-  dropping data, anything sent to other people (mail, messages, posts). A yes covers that
-  one action only.
-- Don't print environment variables or config files that hold secrets: name the key only.
-- A job that runs later without you (timer, cron, scheduled send) reports its result to
-  the person, success and failure alike.
-- Try risky changes on a copy, never on the live system. "Done" means you checked the
-  result, not that the command finished.
-"""
-# Test before code. 28.10.2026 the owner asked why his agents write tests first: his own
-# CLAUDE.md says "TDD always", AgentKennel's agents were never told. Now they are.
-TDD_MARK = "<!-- agentkennel-tdd -->"
-# v2.0.2-v2.8.3 wrote this one. 09.12.2026 the owner narrowed it: 44 tests broke on one menu
-# reorder and found no bug, while shared checks of the look caught real ones.
-OLD_TDD_MD = """\
-{mark}
-## Test first
-Every code change starts with a test that fails for the right reason, then the code
-that makes it pass, then the whole test suite, and the result is shown before you say
-"done". A bug fix starts with a test that reproduces the bug. If your change breaks an
-existing test, fix the change, not the test. Skip only for docs, config values and
-one-off commands.
-"""
-TDD_MD = """\
-{mark}
-## Tests: what to test
-Every change is checked before "done": run the affected tests, look at screenshots of
-anything visible, show the result. Test first (a failing test, then the code) for a bug -
-a test that reproduces it - and for what must never break: money, sign-in and access to
-other people's data, outgoing mail and messages, the database, the core flows.
-Guard the look with shared checks over the whole site (nothing overlaps or scrolls
-sideways, text fits in every language, one header on every page), not a test per request.
-No tests that only remember a decision (menu order, exact wording, pixel positions): make
-the change, run the shared checks, look. A real test breaks: fix the change, not the test.
-"""
-# 09.12.2026 the owner: "I said do it, and I wait an hour" - the change first, checks after.
-DEV_MARK = "<!-- agentkennel-dev-first -->"
-DEV_MD = """\
-{mark}
-## Dev first, checks after
-Where there is a dev copy, an asked-for change is on it in a minute or two. A small one (a
-word, a line, an order, one component): make it yourself, commit those files by name, push,
-say it is on dev - no helper agent, no test cycle first. A big one (new screens, a data
-model): a helper may work in its own copy and merges when it builds and looks right. The
-affected tests run after, in the background and in parallel; red is fixed by the next
-commit. The full test set is the gate before live, never before dev.
-"""
-# Links. The person reads replies in Telegram or a terminal, and both glue the next
-# character to an address - "(https://x.y/z)." stops opening. What the owner asked for
-# (26.09.2026, restated 02.11.2026): nothing glued to a link, a space after it. v2.0.3 to
-# v2.2.5 said "links go last", a misreading: an upgrade replaces that exact old block.
-LINKS_MARK = "<!-- agentkennel-links -->"
-LINKS_MD = """\
-{mark}
-## Links
-Nothing touches a link: right after the address comes a space or a line break, never a
-period, comma, bracket or quote, and no [text](url) form (chat apps and terminals glue the
-next character to the address and the link stops opening). Put a link where it is needed,
-in the sentence or the step it belongs to.
-"""
-# Blocks earlier versions wrote, word for word, and what replaces them on an upgrade.
-# Only the exact old text is replaced: a block a person edited is theirs.
-REPLACED_BLOCKS = ((LINKS_MARK, """\
-{mark}
-## Links go last
-A link the person should open is the LAST line of your message, alone, with nothing after
-it: no period, bracket, quote or more text (chat apps glue the next character to the
-address and the link stops opening). Several links: one per line, all at the very end.
-""", LINKS_MD),)
-# Websites on a modern stack. 31.10.2026 the owner: sites are made with Next.js, the rest
-# is the agent's choice; his own agents have built on Next.js since 12.06.2026.
-WEB_MARK = "<!-- agentkennel-web -->"
-WEB_MD = """\
-{mark}
-## Websites: Next.js
-A new website or web app is built with Next.js on TypeScript with Tailwind CSS
-(`npx create-next-app@latest`), not hand-written HTML and scripts or a server-side
-template engine. Pages people should find (a landing, articles) are rendered on the
-server, so search engines and link previews see them. An existing site keeps its stack
-unless the person asks to move it. A site has one header, one menu and one footer: one
-component on every page, the landing included. A test checks they are the same on all
-pages, and you check the site by going from page to page, as a visitor does.
-"""
-# v2.2.2-v2.2.8 wrote this one; v2.2.9 adds "one header" (02.11.2026, the owner: the landing
-# had its own header and the menu changed on a click)
-OLD_WEB_MD = """\
-{mark}
-## Websites: Next.js
-A new website or web app is built with Next.js on TypeScript with Tailwind CSS
-(`npx create-next-app@latest`), not hand-written HTML and scripts or a server-side
-template engine. Pages people should find (a landing, articles) are rendered on the
-server, so search engines and link previews see them. An existing site keeps its stack
-unless the person asks to move it.
-"""
-# Small files. 20.11.2026 the owner: split code from the start - the panel had grown a
-# 3,500-line server and two 3,260-line copies of one page.
-FILES_MARK = "<!-- agentkennel-small-files -->"
-FILES_MD = """\
-{mark}
-## Small files
-Code goes into small files from the start, one job per file: split before a file passes 500
-lines. Page markup, styles and scripts in separate files; a server in modules by area.
-No copies of a file under two names; before changing a large file, move the part you touch out.
-"""
-# Blocks that go into AgentKennel's own CLAUDE.md (new, or written by it earlier), once.
-# Keeping only a block's mark line opts out of it: the block is not added back.
-OWN_BLOCKS = ((ENV_MARK, ENV_MD), (SAFETY_MARK, SAFETY_MD), (TDD_MARK, TDD_MD),
-              (DEV_MARK, DEV_MD), (LINKS_MARK, LINKS_MD), (WEB_MARK, WEB_MD),
-              (FILES_MARK, FILES_MD))
-REPLACED_BLOCKS += ((WEB_MARK, OLD_WEB_MD, WEB_MD), (TDD_MARK, OLD_TDD_MD, TDD_MD))
-
-
-def has_mark(text: str, mark: str) -> bool:
-    """The block's mark is in the file, under its name or its name before v2.1.0
-    (compat: <!-- agentdeck-... --> in a CLAUDE.md the earlier version wrote)."""
-    return mark in text or mark.replace("<!-- agentkennel-", "<!-- agentdeck-", 1) in text
-
-SERVICES_MARK = "<!-- agentkennel-services -->"
-SERVICES_MD = """\
-{mark}
-## Programs that must keep running: make them services
-A terminal is unloaded when idle and what it started dies with it (&, nohup, tmux).
-A tunnel, a site's server, a bot: put its command in {dir}/<name>.sh
-(name: a-z 0-9 - _), in the foreground (`exec <program>`, no &, no daemon mode).
-The keeper starts it in seconds, restarts it if it crashes, logs to <name>.log.
-State: `curl -s localhost:9876/status`; `curl -X POST localhost:9876/stop/<name>`
-(also start, restart). Delete the file to remove it. At most 10 services.
-When you add, stop or remove a service, tell the user in one line what and why.
-"""
-
 
 PLACEHOLDER = "/path/to/agentkennel/hooks"     # in settings.example.json
 
@@ -385,10 +206,7 @@ def main(argv=None) -> int:
         # once, and only into the file AgentKennel wrote — a person's own CLAUDE.md is theirs
         text = open(a.claude_md).read()
         if text.startswith(OWN_HEADERS):
-            fixed = text
-            for mark, was, now in REPLACED_BLOCKS:
-                for m in (mark, mark.replace("<!-- agentkennel-", "<!-- agentdeck-", 1)):
-                    fixed = fixed.replace(was.format(mark=m), now.format(mark=m))
+            fixed = refreshed(text)
             if fixed != text:
                 with open(a.claude_md, "w") as f:
                     f.write(fixed)

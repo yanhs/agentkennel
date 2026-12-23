@@ -1512,3 +1512,11 @@ def test_a_new_guest_gets_the_short_list_of_powers(data, monkeypatch):
     assert [k["short_caps"] for k in made] == [True, False]
     reg = gc._registry()
     assert (reg["newbie"]["short_caps"], reg["sshbox"]["short_caps"]) == (True, False)
+
+
+def test_your_own_rules_for_every_guest(data):
+    """guests/turnstile/data/house-rules.md: optional, one block under its own mark."""
+    assert not any("house-rules" in m for m, _ in gc.seed_rules("https://u", "example.test"))
+    (data / "house-rules.md").write_text("## Our way\nBakery sites are blue.\n")
+    assert gc.seed_rules("https://u", "example.test")[-1] == [
+        "<!-- sbx-house-rules -->", "## Our way\nBakery sites are blue.\n"]

@@ -566,7 +566,15 @@ def seed_rules(public_url: str, domain_: str, services_max: int = SERVICES_MAX) 
     in GUESTS_LANG."""
     return [["<!-- sbx-public-files -->", _t("rule_files", url=public_url)],
             ["<!-- sbx-sites -->", _t("rule_sites", domain=domain_)],
-            ["<!-- sbx-services -->", _t("rule_services", max=services_max)]]
+            ["<!-- sbx-services -->", _t("rule_services", max=services_max)]] + house_rules()
+
+
+def house_rules() -> list:
+    """Your own rules for every guest's agent: guests/turnstile/data/house-rules.md, if you
+    write one. Each sandbox gets it once, when it is made or recreated."""
+    f = DATA / "house-rules.md"
+    text = f.read_text().strip() if f.is_file() else ""
+    return [["<!-- sbx-house-rules -->", text + "\n"]] if text else []
 
 
 def seed_argv(name: str, secret: str, tg: int, public_key: str) -> list:
