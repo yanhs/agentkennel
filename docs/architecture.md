@@ -105,6 +105,8 @@ backend/                 status_server's code, one module per concern
 web/                     dashboard front-end: index.html, css/panel.css, js/*.js, server.html
 bin/stamp-assets         puts each CSS/JS file's hash in the page's links (run after editing them)
 tg_bridge.py             Telegram ⇄ tmux bridge
+tg_bots.py               the main, questions and notifications bots: which one a message goes to
+tg_questions.py          the questions bot, run inside the bridge
 whisper_transcribe.py    voice-note transcription helper
 Caddyfile, docker/       the proxy for install.sh / start.sh, and the Docker image's files
 nginx/                   a reverse-proxy + login template for the manual setup

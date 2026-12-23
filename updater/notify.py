@@ -38,7 +38,8 @@ def target(install_dir, env=None):
         cfg = json.loads(Path(conf).read_text())
     except (OSError, ValueError):
         cfg = {}
-    if isinstance(cfg, dict) and cfg.get("token") and cfg.get("owner"):
+    # (the main bot's token may be in .env while the notifications bot is set on the page)
+    if isinstance(cfg, dict) and (cfg.get("notify_token") or cfg.get("token")) and cfg.get("owner"):
         return cfg.get("notify_token") or cfg["token"], str(cfg["owner"])
     dot = _env_file(os.path.join(install_dir, ".env"))
     token, owner = dot.get("TG_BRIDGE_TOKEN"), dot.get("TG_BRIDGE_OWNER")

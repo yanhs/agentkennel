@@ -3,6 +3,7 @@
 
     tg_tell.py "<text>"            from inside a terminal of the dashboard
     tg_tell.py --from <id> "<text>"   from cron or a script: name the terminal
+    tg_tell.py --notify "<text>"   no reply needed: to the notifications bot, if there is one
     echo "<text>" | tg_tell.py -   the text from stdin
 
 The bridge's own bot (@<your bridge bot>) sends it, signed at the end with the terminal's
@@ -14,8 +15,12 @@ first if it was unloaded. Exit 0 only when Telegram answered ok for every part;
 With TG_NOTICES_TO=<terminal id> set, a terminal that is not the one picked in Telegram does
 not write there: its message is typed into that lead terminal instead (tg_lead.py).
 
+--notify: no reply is needed. The message goes to the notifications bot when one is set on the
+dashboard's Telegram page (a reply there reaches nobody), else as any other.
+
 Settings: TG_BRIDGE_TOKEN and TG_BRIDGE_OWNER from the environment, else from the .env
-next to this file (the bridge's own); TG_BRIDGE_API_BASE as the bridge uses it.
+next to this file (the bridge's own), else from the dashboard's Telegram page
+(.sessions/telegram.json); TG_BRIDGE_API_BASE as the bridge uses it.
 The token is never printed.
 """
 from __future__ import annotations
@@ -32,9 +37,11 @@ sys.path.insert(0, HERE)
 
 import library        # noqa: E402
 import library_cli    # noqa: E402
+import tg_bots        # noqa: E402
 import tg_lead        # noqa: E402
 import tg_notices     # noqa: E402
 import tg_pins        # noqa: E402
+import tg_questions   # noqa: E402
 import tg_sign        # noqa: E402
 
 PART = 3900           # Telegram allows 4096 per message
@@ -63,7 +70,11 @@ def setting(key: str, env=None, env_path=None) -> str:
 
 def settings(env=None, env_path=None) -> tuple[str, str, str]:
     get = lambda k: setting(k, env, env_path)    # noqa: E731
-    return get("TG_BRIDGE_TOKEN"), get("TG_BRIDGE_OWNER"), get("TG_BRIDGE_API_BASE").rstrip("/")
+    token, owner = get("TG_BRIDGE_TOKEN"), get("TG_BRIDGE_OWNER")
+    if not (token and owner):                    # set up on the dashboard's page instead
+        cfg = tg_bots.load()
+        token, owner = str(cfg.get("token") or ""), str(cfg.get("owner") or "")
+    return token, owner, get("TG_BRIDGE_API_BASE").rstrip("/")
 
 
 def who(aid: str, lib_file: str | None = None) -> tuple[str, str] | None:
@@ -115,11 +126,13 @@ def send(token: str, chat: str, text: str, api_base: str = "", markup: dict | No
 
 def tell(aid: str, text: str, qid: str | None = None, sender=None, store=None,
          lib_file=None, registry=None, buttons: dict | None = None,
-         lead_text: str = "", deliver=None) -> tuple[int, str]:
+         lead_text: str = "", deliver=None, notify: bool = False) -> tuple[int, str]:
     """Send `text` to the owner as terminal `aid`'s notice and record the route (and the
     board question `qid` it carries, if any). (exit code, what to print): 0 sent; 1 Telegram
     refused or could not be reached; 2 no terminal, no text or no settings. A message that
-    goes to the lead terminal instead (tg_lead) is typed there as `lead_text`, else `text`."""
+    goes to the lead terminal instead (tg_lead) is typed there as `lead_text`, else `text`.
+    A question goes to the questions bot, `notify` (no reply needed) to the notifications bot,
+    when the person has one (tg_bots)."""
     sender = sender or send
     text = text.strip()
     if not text:
@@ -130,11 +143,12 @@ def tell(aid: str, text: str, qid: str | None = None, sender=None, store=None,
     token, owner, api_base = settings()
     if not token or not owner:
         return 2, "tg_tell: TG_BRIDGE_TOKEN / TG_BRIDGE_OWNER are not set"
+    note_token = tg_bots.extra("notify", token) if notify and not qid else ""
     # a terminal with a bot of its own (tg_pins) speaks through it, the text alone: that bot
     # has one terminal, so who it is and "reply to answer" say nothing. When that bot does not
     # answer, the rest goes through the bridge's bot, marked and signed, so nothing is lost
-    pin_token = tg_pins.token(aid, registry)
-    lead = "" if pin_token else tg_lead.lead_for(aid, owner, setting("TG_NOTICES_TO"), lib_file)
+    pin_token = "" if note_token else tg_pins.token(aid, registry)
+    lead = "" if pin_token or note_token else tg_lead.lead_for(aid, owner, setting("TG_NOTICES_TO"), lib_file)
     if lead:
         code, msg = tg_lead.pass_on(lead, label, lead_text or text, qid,
                                     setting("TG_NOTICES_FALLBACK_CMD"), deliver)
@@ -142,7 +156,12 @@ def tell(aid: str, text: str, qid: str | None = None, sender=None, store=None,
     sign = tg_sign.line(*who(aid, lib_file))
     # (cut shorter than Telegram takes: every part in the bridge's bot is signed)
     chunks = parts(text, PART - 300)
-    pin_ids, ids, via = [], [], ""
+    # the bot tried first; the main one takes over the rest when it does not answer
+    ask_token = tg_bots.extra("questions", token) if qid and not pin_token else ""
+    own, whose, key = ((pin_token, "the terminal's own bot", tg_pins.bot_name(aid)) if pin_token else
+                       (ask_token, "the questions bot", tg_questions.NAME) if ask_token else
+                       (note_token, "the notifications bot", ""))
+    own_ids, ids, via = [], [], ""
 
     def say(tok, part, base, last):
         # buttons (a question's answers, tg_ask_buttons) go under the last part only
@@ -150,27 +169,27 @@ def tell(aid: str, text: str, qid: str | None = None, sender=None, store=None,
             sender(tok, owner, part, base)
     for n, part in enumerate(chunks):
         mid, last = None, n == len(chunks) - 1
-        if pin_token and not via:
-            mid = say(pin_token, part, "", last)
+        if own and not via:
+            mid = say(own, part if pin_token else tg_notices.notice_text(sign, part), "", last)
             if mid is not None:
-                pin_ids.append(mid)
+                own_ids.append(mid)
                 continue
-            via = "the terminal's own bot did not answer, so the main bot"
+            via = f"{whose} did not answer, so the main bot"
         part = tg_notices.notice_text(sign, part)
-        if pin_token:
+        if own:
             part = f"⚠️ ({via})\n" + part
         mid = say(token, part, api_base, last)
         if mid is None:
             break
         ids.append(mid)
-    if pin_ids:
-        tg_notices.record(owner, pin_ids, aid, path=store, qid=qid, bot=tg_pins.bot_name(aid))
+    if own_ids and key:                          # nobody reads replies in the notifications bot
+        tg_notices.record(owner, own_ids, aid, path=store, qid=qid, bot=key)
     if ids:      # what did arrive can be answered
         tg_notices.record(owner, ids, aid, path=store, qid=qid)
-    if len(pin_ids) + len(ids) != len(chunks):
+    if len(own_ids) + len(ids) != len(chunks):
         return 1, "tg_tell: Telegram did not take the whole message"
-    last = (ids or pin_ids)[-1]
-    how = f" ({via})" if via else (" through its own bot" if pin_ids else "")
+    last = (ids or own_ids)[-1]
+    how = f" ({via})" if via else (" through its own bot" if pin_token else f" through {whose}" if own else "")
     return 0, f"sent to Telegram as {label}{how} (message {last})"
 
 
@@ -178,6 +197,8 @@ def main(argv=None, sender=send, store=None, lib_file=None) -> int:
     ap = argparse.ArgumentParser(description="Message the owner from this terminal; "
                                              "his Telegram reply comes back here.")
     ap.add_argument("--from", dest="aid", default="", help="terminal id (outside a terminal)")
+    ap.add_argument("--notify", action="store_true",
+                    help="no reply needed: to the notifications bot, if there is one")
     ap.add_argument("text", help='the message, or "-" for stdin')
     a = ap.parse_args(argv)
     text = sys.stdin.read() if a.text == "-" else a.text
@@ -189,7 +210,7 @@ def main(argv=None, sender=send, store=None, lib_file=None) -> int:
         print("tg_tell: run it inside a terminal of the dashboard, or give --from <terminal id>",
               file=sys.stderr)
         return 2
-    code, msg = tell(aid, text, sender=sender, store=store, lib_file=lib_file)
+    code, msg = tell(aid, text, sender=sender, store=store, lib_file=lib_file, notify=a.notify)
     print(msg, file=sys.stdout if code == 0 else sys.stderr)
     return code
 

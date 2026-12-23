@@ -70,6 +70,16 @@ def token(aid: str, registry: str | None = None) -> str:
     return _env_value(os.path.expanduser(e["env_file"]), e["token_var"]) if e else ""
 
 
+def tokens(registry: str | None = None) -> list[str]:
+    """Every pinned bot's token: another bot may not read the same updates (tg_bots.clash)."""
+    try:
+        with open(registry or REGISTRY) as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return []
+    return [t for t in (token(aid, registry) for aid in data) if t] if isinstance(data, dict) else []
+
+
 # -- what came through a terminal's own bot (the bridge does not repeat those turns) -------
 
 def _typed_file(aid: str) -> str:

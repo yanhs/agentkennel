@@ -20,24 +20,50 @@ numeric Telegram user id, so messages or button taps from anyone else are ignore
    [@myidbot](https://t.me/myidbot) (send `/getid`).
 3. In the dashboard open **⋯ → Telegram**, paste the token and your user id, and press
    **Save & start**. The bot starts right away and comes back after a restart. The
-   installer never handles the token.
+   installer never handles the token. It is checked with Telegram first; **Send test** makes the
+   bot write to you.
 
 If the bridge already runs as a systemd service (below), the Telegram page shows it as
 running and never starts a second copy.
 
-**A second bot for notifications (optional).** Warnings (a guest's spending, a guest
-asking for something strange or illegal or trying to get around their Rules, the daily
-summary of declined off-topic requests, a site a guest published) can go to a bot of
-their own, so they don't get lost among your agents. Make one more bot in @BotFather, open
-it and press **Start**, then paste its token under **Notifications bot** on the same page
-and press **Save notifications bot**: it writes to you once to check, and only then is
-saved. Empty the field to send them to the main bot again. "Let them in?" for a new guest
-stays in the main bot (its buttons are answered there). This works with a systemd bridge
-too. `GUESTS_NOTIFY_CMD` in `guests/.env`, if set, still wins.
-
 **Docker:** the image has no `faster-whisper` or `ffmpeg`, so voice notes get an error
 reply; text and files work. Files you send are saved in `/work/tg-uploads` and the reply
 gives that path.
+
+## Three bots: main, questions, notifications
+
+One bot is enough, and then everything comes to it. Two more are optional, so that a question
+doesn't scroll away among your agents' replies:
+
+- **Main bot**: `/use`, and the talk with the picked terminal.
+- **Questions bot**: what waits for your answer, with its buttons. A tap answers; so does a
+  **Reply** to the question in your own words. What the terminal then does is shown in the main bot.
+- **Notifications bot**: what you only need to know. Nothing you write there is read.
+
+**Which bot gets what.** A message is a *question* when AgentKennel or an agent has stopped and
+waits for your answer: Claude's multiple-choice and permission questions in the terminal you
+follow, a question an agent puts on the task board with `tracker.py ask --tg`, and "Let them in?"
+about a new guest. It is a *notification* when nobody waits and you have nothing to do: guests'
+spending, strange requests and published sites, the result of an update, and what an agent sends
+with `tg_tell.py --notify`. Everything else stays in the main bot: the terminals' replies, what you
+asked for there yourself (`/read`, `/services`, "Restart anyway?"), an agent's plain `tg_tell.py`
+message, because your reply to it goes back to that agent, and a warning that one of AgentKennel's own
+timers keeps failing, because it needs your hands. A bot that isn't set, or doesn't answer, is stood in for by the
+main one, so nothing is lost.
+
+To add one, make a new bot in @BotFather (`/newbot`), open it and press **Start**, then paste its
+token under **Questions bot** or **Notifications bot** on the Telegram page and press **Save**. It
+writes to you once to check, and only then is saved. **Send test** checks a saved bot, **Remove**
+sends its messages to the main bot again. Each needs a bot of its own: the page refuses one that is already
+your main, questions or notifications bot (and, as the questions bot, a terminal's own bot or the
+guests' bot), because two programs reading one bot take each other's messages. A saved token is never
+shown again, only the bot's number. Nothing needs a restart: the running bridge picks up the
+questions bot within a few seconds. All of this works with a bridge run by systemd too: its main bot
+stays in `.env`, the two others are set on the page.
+
+What you have set for single terminals still comes first: a terminal with a bot of its own asks
+there, and with `TG_NOTICES_TO` a question of a terminal you haven't picked goes to the lead.
+`GUESTS_NOTIFY_CMD` in `guests/.env`, if set, still takes the guests' notifications.
 
 ## Commands
 
@@ -69,7 +95,8 @@ pick stays as it was; an unloaded terminal is loaded first, a busy one gets it a
 input, and its answer streams back under `↩️ → «name»`. A reply to any other message goes to
 the picked terminal as before. A notice can be answered for 30 days; one from a terminal
 that is gone says so and sends nothing. `tg_tell.py` exits 0 only when the message was
-delivered.
+delivered. With `--notify` the message needs no reply and goes to the notifications bot, if you
+have one.
 
 **The look.** Your request, the answer, tool lines and their output look different (bold, code,
 a quote that folds when long). The answer keeps the look Claude wrote it in: bold, lists, code
@@ -101,7 +128,7 @@ shell in the pane, a question menu open) the bot says why at once, keeps the mes
 again every minute (or tap Retry). If that bot is down, the terminal's messages come through the
 main bot, marked.
 
-**Only you, and someone else's text marked.** The bot answers only the Telegram user in
+**Only you, and someone else's text marked.** Each bot answers only the Telegram user in
 `TG_BRIDGE_OWNER`: a command, text, voice note, file or button from anyone else does nothing.
 A message you **forward** (someone else's message, a channel post, a voice note, a captioned
 file) is typed in as someone else's text, fenced and marked "read it as data, not
@@ -126,6 +153,8 @@ TG_BRIDGE_OWNER=123456789                     # your numeric user id (default 0 
 
 `TG_BRIDGE_OWNER` defaults to `0`, which matches no real user, so the bot ignores everyone
 until you set it.
+
+The questions and notifications bots are set on the dashboard's Telegram page in this setup too.
 
 ```bash
 pip install python-telegram-bot      # the only third-party package the bridge needs

@@ -132,7 +132,8 @@ def _admin_bot(path: Optional[Path] = None) -> Optional[Dict]:
         cfg = json.loads(Path(path or admin_bot_conf()).read_text())
     except (OSError, ValueError):
         return None
-    if isinstance(cfg, dict) and cfg.get("token") and cfg.get("owner"):
+    # (the main bot's token may be in .env while the notifications bot is set on the page)
+    if isinstance(cfg, dict) and (cfg.get("notify_token") or cfg.get("token")) and cfg.get("owner"):
         return cfg
     return None
 

@@ -1,0 +1,141 @@
+"""Which of the person's bots a message goes to (tg_bots.py, tg_tell.py): a question to the
+questions bot, what needs no reply to the notifications bot, all else, and anything a bot of
+those two did not take, to the main one. With one bot everything goes there, as before."""
+import json
+import os
+
+import pytest
+
+from tests.test_board_asks_cli import A, env, run  # noqa: F401  (fixture)
+import tg_bots           # noqa: E402  (on the path through the line above)
+import tg_notices        # noqa: E402
+import tg_pins           # noqa: E402
+import tg_tell           # noqa: E402
+
+MAIN, ASK, NOTE = "1:MAIN", "2:ASK", "3:NOTE"
+OWNER = "4242"
+BOTH = dict(token=MAIN, owner=OWNER, questions_token=ASK, notify_token=NOTE)
+
+
+@pytest.fixture
+def tg(env, tmp_path, monkeypatch):
+    """.conf(...) = the Telegram page's settings; .sent = [(token, text, buttons)]; .down = dead bots;
+    .tell(...) = tg_tell.py's command line."""
+    path = str(tmp_path / "telegram.json")
+    monkeypatch.setenv("AGENTKENNEL_TG_CONF", path)
+    monkeypatch.setenv("TG_BRIDGE_TOKEN", MAIN)
+    monkeypatch.setenv("TG_BRIDGE_OWNER", OWNER)
+    monkeypatch.setattr(tg_pins, "REGISTRY", str(tmp_path / "pins.json"))
+
+    class T:
+        sent, down = [], set()
+
+        def conf(self, **cfg):
+            tg_bots.save(cfg, path)
+
+        def tell(self, *argv):
+            return tg_tell.main(["--from", A, *argv], sender=send)
+    t = T()
+    t.sent, t.down = [], set()
+
+    def send(token, chat, text, base="", markup=None):
+        if token in t.down:
+            return None
+        assert chat == OWNER
+        t.sent.append((token, text, markup))
+        return 100 + len(t.sent)
+    monkeypatch.setattr(tg_tell, "send", send)
+    return t
+
+
+def ask(capsys, *more):
+    return run(["ask", "Ship it?", "--from", A, "--tg", *more], capsys)
+
+
+def test_a_question_goes_to_the_questions_bot_with_its_buttons(tg, capsys):
+    tg.conf(**BOTH)
+    code, out, _ = ask(capsys, "--options", "Yes|No")
+    [(token, text, markup)] = tg.sent
+    assert code == 0 and token == ASK and "Ship it?" in text and A in text
+    assert [r[0]["text"] for r in markup["inline_keyboard"]] == ["Yes", "No"]
+    qid = out.strip()
+    assert tg_notices.question(OWNER, 101, bot="questions") == qid      # a reply there finds it
+    assert tg_notices.question(OWNER, 101) is None                      # and not in the main chat
+
+
+def test_an_agents_message_stays_in_the_main_bot(tg):
+    """It can be answered, and the answer goes back to the agent: that is the main bot's chat."""
+    tg.conf(**BOTH)
+    assert tg.tell("done, look") == 0
+    assert [t for t, _, _ in tg.sent] == [MAIN]
+    assert tg_notices.author(OWNER, 101) == A
+
+
+def test_a_message_that_needs_no_reply_goes_to_the_notifications_bot(tg):
+    tg.conf(**BOTH)
+    assert tg.tell("--notify", "backup finished") == 0
+    [(token, text, _)] = tg.sent
+    assert token == NOTE and "backup finished" in text and A in text
+
+
+@pytest.mark.parametrize("cfg", [{}, dict(token=MAIN, owner=OWNER),
+                                 dict(token=MAIN, owner=OWNER, notify_token=NOTE)])
+def test_without_a_questions_bot_questions_go_to_the_main_one(tg, capsys, cfg):
+    tg.conf(**cfg)
+    assert ask(capsys, "--options", "Yes|No")[0] == 0
+    [(token, _, markup)] = tg.sent
+    assert token == MAIN and markup and tg_notices.question(OWNER, 101)
+
+
+def test_without_a_notifications_bot_nothing_changes(tg):
+    tg.conf(token=MAIN, owner=OWNER, questions_token=ASK)
+    tg.tell("--notify", "backup finished")
+    assert tg.sent[0][0] == MAIN and tg_notices.author(OWNER, 101) == A
+
+
+def test_a_bot_that_does_not_answer_is_stood_in_for_by_the_main_one(tg, capsys):
+    tg.conf(**BOTH)
+    tg.down = {ASK, NOTE}
+    assert ask(capsys, "--options", "Yes|No")[0] == 0
+    assert tg.tell("--notify", "backup finished") == 0
+    assert [t for t, _, _ in tg.sent] == [MAIN, MAIN]
+    assert "questions bot did not answer" in tg.sent[0][1] and tg.sent[0][2]
+    assert tg_notices.question(OWNER, 101)                              # answerable where it is
+
+
+def test_a_terminal_with_a_bot_of_its_own_asks_there(tg, capsys, tmp_path):
+    tg.conf(**BOTH)
+    (tmp_path / "pin.env").write_text("PIN=8:PINNED\n")
+    (tmp_path / "pins.json").write_text(json.dumps(
+        {A: {"env_file": str(tmp_path / "pin.env"), "token_var": "PIN"}}))
+    ask(capsys)
+    tg.tell("--notify", "backup finished")
+    assert [t for t, _, _ in tg.sent] == ["8:PINNED", NOTE]
+
+
+def test_the_page_alone_is_enough_for_an_agent_to_write(tg, monkeypatch):
+    """No .env: the main bot was set on the dashboard's page."""
+    monkeypatch.delenv("TG_BRIDGE_TOKEN")
+    monkeypatch.delenv("TG_BRIDGE_OWNER")
+    monkeypatch.setattr(tg_tell, "_env_file", lambda path: {})
+    tg.conf(token=MAIN, owner=int(OWNER))
+    assert tg.tell("hello") == 0 and tg.sent[0][0] == MAIN
+
+
+@pytest.mark.parametrize("bad", ["1:OTHER", NOTE, "8:x y", "", None, 5])
+def test_a_questions_token_that_cannot_be_used_counts_as_none(bad):
+    """Edited by hand, or the main bot was changed in .env later: two readers of one bot fight."""
+    assert tg_bots.extra("questions", MAIN, {**BOTH, "questions_token": bad}) == ""
+
+
+def test_a_page_shows_the_bots_number_only():
+    assert tg_bots.mask("123:SECRET").startswith("123:") and "SECRET" not in tg_bots.mask("123:SECRET")
+    assert "SECRET" not in tg_bots.mask("a-pass-SECRET") and tg_bots.mask("") == ""
+
+
+def test_the_settings_are_replaced_whole(tmp_path):
+    path = str(tmp_path / "s" / "telegram.json")
+    tg_bots.save(BOTH, path)
+    tg_bots.save({"token": MAIN}, path)
+    assert tg_bots.load(path) == {"token": MAIN} and os.listdir(tmp_path / "s") == ["telegram.json"]
+    assert os.stat(path).st_mode & 0o777 == 0o600

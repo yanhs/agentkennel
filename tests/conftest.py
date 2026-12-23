@@ -25,6 +25,9 @@ os.environ.pop("TMUX", None)          # not "inside" the live server either
 for _k in [k for k in os.environ if k.startswith(("AGENTKENNEL_", "AGENTDECK_"))]:
     del os.environ[_k]
 
+# nor the Telegram bots set on this checkout's own Telegram page (tg_bots)
+os.environ["AGENTKENNEL_TG_CONF"] = os.path.join(_TMUX_DIR, "no-telegram.json")
+
 _REPO = Path(__file__).resolve().parents[1]
 _LIVE_LIBRARY = _REPO / ".sessions" / "library.json"
 _LIVE_AT_START = _LIVE_LIBRARY.exists()

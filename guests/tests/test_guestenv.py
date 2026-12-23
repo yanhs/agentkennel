@@ -108,6 +108,15 @@ def test_notify_goes_to_the_notifications_bot_when_there_is_one(tmp_path):
     assert posts == [("https://api.telegram.org/bot8:NOTE/sendMessage", {"chat_id": "42", "text": "hi"})]
 
 
+def test_notify_with_the_main_bot_set_in_the_bridges_env_only(tmp_path):
+    conf = tmp_path / "telegram.json"
+    conf.write_text(json.dumps({"owner": "42", "notify_token": "8:NOTE"}))
+    posts = []
+    ge.notify_owner("hi", settings={"GUEST_BOT_TOKEN": "1:T", "OWNER_TG_ID": "42"},
+                    run=Runner(), post=lambda url, data, timeout: posts.append(url), admin_conf=conf)
+    assert posts == ["https://api.telegram.org/bot8:NOTE/sendMessage"]
+
+
 def test_the_owners_command_still_wins_over_the_notifications_bot(tmp_path):
     conf = tmp_path / "telegram.json"
     conf.write_text(json.dumps({"enabled": True, "token": "9:ADMIN", "owner": 42, "notify_token": "8:NOTE"}))
