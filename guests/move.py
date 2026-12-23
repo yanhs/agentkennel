@@ -116,6 +116,7 @@ def _go(a, reg: dict, gc) -> int:
         if getattr(a, "copy_disk", False):
             copy_disk(name)
         own = keep.snapshot(name, docker)
+        keep.forget_bridge(mnt)
         where.copy_image(own, "main", "guests")
         shifted = True
         shift.disk_to(mnt, where.SHIFT)
@@ -140,6 +141,7 @@ def _go(a, reg: dict, gc) -> int:
         where.put(name, "main")
         if shifted:
             shift.disk_to(mnt, -where.SHIFT)
+        keep.forget_bridge(mnt)
         docker("update", "--restart", "unless-stopped", box, check=False)
         if ran:
             docker("start", box)
@@ -166,6 +168,7 @@ def _back(name: str, reg: dict, gc) -> int:
     docker("update", "--restart", "no", box)
     docker("stop", "-t", "30", box)
     docker("rename", box, f"left-{name}-{int(time.time())}")
+    keep.forget_bridge(disk.mount_point(name))
     shift.disk_to(disk.mount_point(name), -where.SHIFT)
     for k in ("docker", "moved_from", *REMEMBER):
         info.pop(k, None)

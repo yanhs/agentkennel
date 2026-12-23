@@ -65,7 +65,29 @@ def test_start_passes_token_and_owner_via_env(tmp_path, monkeypatch):
         env = pop.call_args.kwargs["env"]
         assert env["TG_BRIDGE_TOKEN"] == "TOKEN"
         assert env["TG_BRIDGE_OWNER"] == "777"
-    assert mod.tg_running() == os.getpid()            # pidfile written + process alive
+    assert (tmp_path / "tg.pid").read_text() == str(os.getpid())
+
+
+def test_another_program_with_the_bridges_old_number_is_not_the_bridge(tmp_path, monkeypatch):
+    """23.12.2026: the note of the process number outlived the sandbox; in the next one the number
+    was another program's, so the bridge never started (and Stop would have ended that program)."""
+    import subprocess
+    mod = _load()
+    monkeypatch.setattr(mod, "TG_PID", str(tmp_path / "tg.pid"))
+    script = tmp_path / "tg_bridge.py"
+    script.write_text("import time; print('up', flush=True); time.sleep(60)")
+    other = subprocess.Popen(["sleep", "60"])
+    bridge = subprocess.Popen([sys.executable, str(script)], stdout=subprocess.PIPE)
+    try:
+        bridge.stdout.readline()
+        (tmp_path / "tg.pid").write_text(str(other.pid))
+        assert mod.tg_running() == 0
+        mod.tg_stop()
+        assert other.poll() is None
+        (tmp_path / "tg.pid").write_text(str(bridge.pid))
+        assert mod.tg_running() == bridge.pid
+    finally:
+        other.kill(); bridge.kill(); other.wait(); bridge.wait()
 
 
 def test_autostart_starts_only_when_enabled(tmp_path, monkeypatch):

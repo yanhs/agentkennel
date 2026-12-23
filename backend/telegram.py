@@ -55,8 +55,10 @@ def tg_systemd_active():
 def tg_running():
     try:
         pid = int(open(TG_PID).read().strip())
-        os.kill(pid, 0)
-        return pid
+        # the number alone is not enough: the file outlives a sandbox, and in the next one
+        # another program has that number (the bridge then never started again)
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            return pid if os.path.basename(TG_SCRIPT).encode() in f.read() else 0
     except (OSError, ValueError):
         return 0
 

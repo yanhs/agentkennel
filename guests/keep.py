@@ -91,3 +91,9 @@ def before_recreate(name: str, info: dict, image: str, place: str, docker: Calla
         if state == "running":
             docker("start", f"sbx-{name}")
         raise SystemExit(f"{name}: no snapshot of what is installed there ({why(exc)}); nothing was changed")
+
+
+def forget_bridge(mnt) -> None:
+    """The stopped sandbox's note of its Telegram bridge's process number. An AgentKennel before
+    2.12 takes any program with that number in the next sandbox for the bridge, and starts none."""
+    subprocess.run(["sudo", "-n", "rm", "-f", f"{mnt}/sessions/tg_bridge.pid"], capture_output=True, text=True)

@@ -751,6 +751,8 @@ def cmd_recreate(a) -> int:
         where.have_image(image, place)
     system = image if fresh else keep.before_recreate(a.name, info, image, place, _docker, container_state(a.name))
     _docker("rm", "-f", f"sbx-{a.name}")
+    if use_disk:
+        keep.forget_bridge(guest_disk.mount_point(a.name))
     _docker(*container_args(a.name, info["port"], secret, password, system, public_key,
                             ip=ip, disk=use_disk, short_caps=short)[1:])
     _wait_running(a.name)

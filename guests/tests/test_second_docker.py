@@ -80,6 +80,7 @@ def server(monkeypatch, tmp_path):
     monkeypatch.setattr(move, "resite", lambda gc_, name, ip: s.sites.append(ip))
     monkeypatch.setattr(disk, "create", lambda name, pub, **k: tmp_path / name)
     monkeypatch.setattr(disk, "image", lambda name: tmp_path / f"{name}.img")
+    monkeypatch.setattr(keep, "forget_bridge", lambda mnt: d.calls.append("forget-bridge"))
     where.forget()
     yield s
     where.forget()
@@ -311,6 +312,19 @@ def test_a_moved_guest_is_not_recreated_past_its_way_back(server):
                                            (7, -1000000, 7)])
 def test_an_owner_is_shifted_once_even_when_it_starts_over(uid, by, want):
     assert shift.owner(uid, by) == want
+
+
+def test_the_bridge_starts_again_in_the_new_sandbox(server):
+    """Seen in the rehearsal: the old process number, kept on the disk, was another program's there."""
+    d = server.docker
+    go()
+    assert d.at("stop") < d.at("forget-bridge") < d.at(">run ")
+    d.calls.clear()
+    go(back=True)
+    assert d.at(">stop") < d.at("forget-bridge") < d.at("start sbx-anna")
+    d.calls.clear()
+    recreate()
+    assert d.at("rm -f") < d.at("forget-bridge") < d.at("run ")
 
 
 # --- the server page ------------------------------------------------------------------------

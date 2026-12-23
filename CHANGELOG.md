@@ -10,6 +10,8 @@ All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 - **A second Docker for guests only** (opt-in: `guests/install.sh --second-docker`). Root in a sandbox is then an
   ordinary user number on the server. New guests go there; `guestctl docker-move <name>` moves one that exists, with
   everything installed in it, and `--back` brings it back. See [docs/guests-off-root.md](docs/guests-off-root.md).
+- **The Telegram bot starts again after a container is made anew.** A process number kept from the old container could
+  belong to another program in the new one; the bot was then taken for running and never started.
 
 ## v2.11.0 — Other accounts on the machine can no longer reach your terminals: run install.sh once more
 
