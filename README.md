@@ -4,15 +4,15 @@ For people who run several Claude Code agents and want them on their own server,
 any browser tab or phone. Close the tab and they keep working. Open source, by
 [Arcadia Logic](https://arcadialogic.net).
 
+![A 25-second loop: several Claude Code agents at work in one dashboard; one of them asks for a decision; the question waits on the task board and is answered with a button; the agent goes on; another question is answered with a button in Telegram](docs/loop.gif)
+
+<sub>Demo data. The longer tour, with the server page and guests: [docs/demo.mp4](docs/demo.mp4)</sub>
+
 <p>
   <a href="https://github.com/yanhs/agentkennel/actions/workflows/install.yml"><img alt="install.sh on fresh servers" src="https://github.com/yanhs/agentkennel/actions/workflows/install.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg"></a>
   <img alt="Docker" src="https://img.shields.io/badge/docker-compose%20up-2496ED.svg">
 </p>
-
-![AgentKennel: many Claude Code agents in one dashboard, a task board per terminal, what uses your server, from your phone and from Telegram; other people in their own sandboxes, their agent kept to one job](docs/demo.gif)
-
-<sub>demo data</sub>
 
 - **Your own server.** Your VPS, your Claude subscription or API key; AgentKennel itself
   sends no telemetry. Agents get the whole server, or stay in a Docker sandbox.
@@ -28,6 +28,11 @@ any browser tab or phone. Close the tab and they keep working. Open source, by
   [Guests](#-guests-other-people-on-your-server) · [Security model](#-security-model)
 
 ![The task board in the dashboard: For you at the top with two questions from agents, an errand with Done and Not now buttons and a decision with Deploy now and Wait for Monday, each with a field for your own words; the active tasks below](docs/screenshots/tasks-tab.png)
+
+<p>
+  <img src="docs/screenshots/question-phone-light.png" width="300" alt="The task board on a phone in the light theme: two questions from agents under For you, with answer buttons">
+  <img src="docs/screenshots/question-telegram.png" width="300" alt="Telegram: an agent's question answered with a button, the agent's formatted reply, and a new question with two buttons">
+</p>
 
 **Before you start**
 

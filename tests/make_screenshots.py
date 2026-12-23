@@ -587,6 +587,10 @@ def start_server(state_path: Path) -> str:
                 return tsrv.H.do_GET(self)
             return http.server.SimpleHTTPRequestHandler.do_GET(self)
 
+        def do_POST(self):
+            self.path = self.path.removeprefix("/tasks")
+            return tsrv.H.do_POST(self)
+
         def log_message(self, *a):
             pass
 
