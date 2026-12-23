@@ -12,6 +12,9 @@ All notable changes to AgentKennel (formerly AgentDeck). Newest first.
   with a space, keeps the ports: see the [threat model](docs/threat-model.md).
 - **"Back in a minute" instead of an empty error page** while the panel restarts for an update or goes back to the
   version before. The page opens the panel by itself.
+- **An update cut off half way** (the server restarted, or the process was killed) is finished or taken back by itself
+  within a few minutes. Before, a new version that didn't start stayed in place after a restart, and every later update
+  was refused with "an update is running already". If you are in that state now, run `install.sh` once more.
 - When a new version doesn't answer, the panel says so in plain words, not `URLError`.
 - The "What changed" window keeps a wrapped line in its paragraph.
 

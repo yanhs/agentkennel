@@ -6,7 +6,7 @@ once-a-minute job (idle_reaper.py, a program of its own: it runs when the new pa
 calls recover():
 
   stopped before the code changed        nothing to undo: said, and the button works again
-  while restarting or checking           the panel is restarted; if the new version answers it stays
+  during the setup, restart or check     the panel is restarted; if the new version answers it stays
   anywhere else, or it doesn't answer    rolled back, like any failed update
 
 The lock is held meanwhile. Stopped again, the next minute starts over."""
@@ -22,7 +22,7 @@ from pathlib import Path
 if __package__ in (None, ""):                       # python3 updater/recover.py
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from updater import apply, install, services, state  # noqa: E402
+from updater import apply, install, services, setup_steps, state  # noqa: E402
 
 START_GRACE = 120                  # s: a job asked for this recently may not have begun
 WHY = "the update was interrupted (the machine restarted, or its process was stopped)"
@@ -69,8 +69,11 @@ def _undo_half_a_move(install_dir):
 
 
 def _as_it_was_left(install_dir, d, meta):
-    """The clone is at the commit before or after the move. Anywhere else, somebody has put the
-    install right (or moved on) since, and taking it back would undo their work."""
+    """The clone is at the commit before or after the move, and install.sh has not run since.
+    Otherwise somebody has put the install right (or moved on), and taking it back would undo
+    their work."""
+    if setup_steps.recorded_at() > (d.get("started") or 0):
+        return False
     try:
         here = install.head(install_dir)
         return here == meta["head"] or here == install.git(install_dir, "rev-parse", f"{d.get('tag')}^{{commit}}")
@@ -111,10 +114,19 @@ def _finish(install_dir, udir, d, dp):
     plan = d.get("plan") or dp["plan"]()
     step = d.get("stopped_at") or d.get("step")
     d["stopped_at"] = step
-    if step in ("restart", "health check"):
+    def answers(timeout):
+        return dp["healthy"](apply.health_url(), d["to"], timeout=timeout)
+
+    set_up = step in ("restart", "health check")
+    if step == "setup" and answers(0)[0]:           # it runs already (a reboot started it)
+        steps = dp["setup"](install_dir)
+        for s in steps:
+            job.done(f"setup: {s.get('step')}", bool(s.get("ok")), s.get("detail", ""))
+        set_up = all(s.get("ok") for s in steps)
+    if set_up:
         ok, how = dp["restart"](plan)
         if ok:
-            ok, how = dp["healthy"](apply.health_url(), d["to"], timeout=apply.health_timeout())
+            ok, how = answers(apply.health_timeout())
         job.done("after the interruption", ok, how)
         if ok:
             d["state"] = "done"

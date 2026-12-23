@@ -151,3 +151,26 @@ def test_the_minute_job_recovers_even_when_the_rest_of_it_is_broken(tmp_path):
     (d / "updater" / "recover.py").write_text("def main():\n    print('recovered')\n")
     r = subprocess.run([sys.executable, "idle_reaper.py"], cwd=d, capture_output=True, text=True, timeout=30)
     assert "recovered" in r.stdout
+
+
+def test_install_sh_run_since_is_not_taken_back(env, monkeypatch, tmp_path):
+    """The advice for a stuck update is install.sh: it puts the same release in place by itself."""
+    _, d, _ = env
+    killed_at(d, "setup")
+    rec = tmp_path / "install.env"
+    rec.write_text(f"AGENTKENNEL_DIR={d}\n")
+    monkeypatch.setenv("AGENTKENNEL_CONF", str(rec))
+    f = Fake(healthy=False)
+    r = R.recover(str(d), deps=f.deps())
+    assert r["state"] == "refused" and "by hand" in r["error"] and "restart" not in f.calls
+    assert version_of(d) == "2.8.0"
+
+
+def test_stopped_in_the_setup_of_a_version_that_already_runs(env):
+    """A reboot started it: the setup is done again and it stays."""
+    _, d, _ = env
+    killed_at(d, "setup")
+    f = Fake(healthy=lambda v: v == "2.8.0")
+    r = R.recover(str(d), deps=f.deps())
+    assert r["state"] == "done" and version_of(d) == "2.8.0"
+    assert "setup: guard hooks" in [s["step"] for s in r["steps"]]
