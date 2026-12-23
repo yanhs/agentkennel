@@ -138,7 +138,7 @@ def test_a_running_update_and_its_result(browser, site):
         assert "run" in pg.get_attribute("#updLine", "class")
         api.state = {**BASE, "available": False, "current": "2.7.2", "latest": "2.8.0", "job": None,
                      "last": {"state": "rolled-back", "from": "2.7.2", "to": "2.8.0", "step": "health check",
-                              "error": "the panel is not healthy after 90 s", "steps": job["steps"]}}
+                              "error": "v2.8.0 did not answer within 90 s", "steps": job["steps"]}}
         pg.click("#updLine")
         pg.wait_for_function("document.getElementById('updLine').textContent === 'Update to v2.8.0 failed'")
         msg = pg.inner_text("#updMsg")
@@ -207,5 +207,45 @@ def test_off_shows_nothing(browser, site):
     try:
         pg.wait_for_timeout(600)
         assert not pg.is_visible("#sideUpd") and pg.query_selector("#tUpd") is None
+    finally:
+        ctx.close()
+
+
+DOORS = "/home/me/agentkennel/install.sh"
+
+
+def test_open_doors_are_named_until_install_sh_runs_again(browser, site):
+    last = {"state": "done", "from": "2.10.1", "to": "2.11.0", "notes": [],
+            "steps": [{"step": "setup: guard hooks", "ok": True, "detail": "The safety hooks act everywhere."}],
+            # written by the version before, which doesn't know why
+            "todo": [f"install.sh changed in this release: run {DOORS} once more to finish (it may ask for your sudo password)"]}
+    quiet = {**BASE, "available": False, "notes": []}
+    for state in ({**quiet, "last": last, "doors": DOORS}, {**quiet, "doors": DOORS}):
+        ctx, pg = open_page(browser, site, Api(state))
+        try:
+            pg.click("#updLine")
+            msg = pg.inner_text("#updMsg")
+            assert f"Run {DOORS} once more" in msg
+            assert "until you do, other accounts on this machine can reach your terminals" in msg
+            assert "to finish" not in msg
+        finally:
+            ctx.close()
+    ctx, pg = open_page(browser, site, Api({**quiet, "last": last, "doors": ""}))
+    try:
+        pg.click("#updLine")
+        assert "sudo password). The safety hooks" in pg.inner_text("#updMsg")       # two sentences
+    finally:
+        ctx.close()
+
+
+def test_a_wrapped_line_of_the_changelog_stays_in_its_paragraph(browser, site):
+    notes = [{"version": "2.8.0", "title": "", "body": "Intro line one\nand two.\n\n- A **point\n  that** goes\n  on.\n- Next.\n### Head\nLast."}]
+    ctx, pg = open_page(browser, site, Api({**BASE, "notes": notes}))
+    try:
+        pg.click("#updLine")
+        texts = lambda q: pg.eval_on_selector_all(q, "els => els.map(e => e.textContent)")
+        assert texts("#updNotes p") == ["Intro line one and two.", "Last."]
+        assert texts("#updNotes b") == ["point that"] and texts("#updNotes h4") == ["Head"]
+        assert texts("#updNotes li") == ["A point that goes on.", "Next."]
     finally:
         ctx.close()

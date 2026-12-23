@@ -16,9 +16,11 @@ import threading
 import time
 
 import envcompat
+import localnet
 from updater import install as upd_install
 from updater import release as upd_release
 from updater import services as upd_services
+from updater import setup_steps as upd_setup
 from updater import state as upd_files
 from updater import versions as upd_versions
 
@@ -98,6 +100,17 @@ def upd_settings():
     return s if isinstance(s, dict) else {}
 
 
+def upd_doors():
+    """The command that closes the panel's own ports to this machine's other accounts, "" when
+    they are closed or it can't. An update changes no system services: only install.sh does."""
+    if localnet.run_dir():
+        return ""
+    d = upd_setup.install_record().get("DIR")
+    if not d or os.path.realpath(d) != os.path.realpath(_HERE) or not localnet.fits(d):
+        return ""
+    return os.path.join(d, "install.sh")
+
+
 def upd_state():
     kind = upd_kind()
     if kind == "off":
@@ -114,7 +127,7 @@ def upd_state():
          "checked_at": cache.get("checked_at"), "error": cache.get("error") or "",
          "auto": bool(upd_settings().get("auto_patch")),
          "pending": upd_files.read(upd_path(upd_files.PENDING), None),
-         "job": upd_job(),
+         "job": upd_job(), "doors": upd_doors(),
          "last": last if isinstance(last, dict) and not last.get("seen") else None}
     if kind == "docker":
         d["command"] = UPD_DOCKER_CMD

@@ -210,7 +210,7 @@ def _forward(job, ctx, dp, install_dir, tag, repo, home, plan, frm, to):
     if (rec_dir and os.path.realpath(rec_dir) == os.path.realpath(install_dir)
             and install.changed(install_dir, ctx["old"], target, "install.sh")):
         job.d["todo"] = [f"install.sh changed in this release: run {install_dir}/install.sh once "
-                         "more to finish (it may ask for your sudo password)"]
+                         "more to finish (it may ask for your sudo password)."]
 
     job.step("setup")
     for s in dp["setup"](install_dir):

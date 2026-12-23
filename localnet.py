@@ -28,6 +28,12 @@ def run_dir():
     return Path(d) if d else None
 
 
+def fits(install_dir) -> bool:
+    """A socket can be in that install's folder (install.sh's run_dir has the same rule)."""
+    r = os.path.join(str(install_dir), ".sessions", "run")
+    return len(os.fsencode(r)) <= 90 and not any(c.isspace() for c in r)
+
+
 def make_run_dir(d: Path) -> Path:
     d.mkdir(parents=True, exist_ok=True, mode=0o700)
     if d.stat().st_mode & 0o077:

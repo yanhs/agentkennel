@@ -2,6 +2,19 @@
 
 All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 
+## Unreleased
+
+- **Run `install.sh` once more after this update. Until you do, other accounts on this machine can reach your
+  terminals.** On a server install the terminals, the API, the task board, uploads and Caddy's own control listened on
+  `127.0.0.1` without a login of their own: any other account on the server could open a shell as you. They now use
+  sockets in a folder only your user can enter. The Update button can't change system services, so the panel shows this
+  until `install.sh` has run. Your terminals, sign-in and settings stay. Docker is not affected. An install in a very long path, or one
+  with a space, keeps the ports: see the [threat model](docs/threat-model.md).
+- **"Back in a minute" instead of an empty error page** while the panel restarts for an update or goes back to the
+  version before. The page opens the panel by itself.
+- When a new version doesn't answer, the panel says so in plain words, not `URLError`.
+- The "What changed" window keeps a wrapped line in its paragraph.
+
 ## v2.10.1 — The installer leaves your other Claude Code sessions alone, and the uninstall leaves nothing behind
 
 - **On a new install the hooks act only in AgentKennel's terminals.** They are written into `~/.claude/settings.json`, which every

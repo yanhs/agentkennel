@@ -138,3 +138,13 @@ def test_unhealthy_says_what_answered():
     ok, why = S.healthy("http://h/api/update", "2.8.0", get=lambda url: {"running": "2.7.2"},
                         timeout=10, sleep=lambda s: t.__setitem__(0, t[0] + s), clock=lambda: t[0])
     assert not ok and "2.7.2" in why
+
+
+def test_a_panel_that_never_answers_is_said_in_plain_words():
+    import urllib.error
+    t = iter(range(0, 1000, 50))
+
+    def get(url):
+        raise urllib.error.URLError(ConnectionRefusedError(111, "Connection refused"))
+    ok, why = S.healthy("http://x", "2.0.0", get=get, timeout=90, sleep=lambda s: None, clock=lambda: next(t))
+    assert not ok and why == "v2.0.0 did not answer within 90 s"

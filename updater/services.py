@@ -176,15 +176,16 @@ def get_json(url):
 def healthy(url, version, get=None, timeout=90, sleep=None, clock=None):
     """(ok, why): the panel at `url` answers that it runs `version`."""
     get, sleep, clock = get or get_json, sleep or time.sleep, clock or time.monotonic
-    end, last = clock() + timeout, "no answer"
+    end, last = clock() + timeout, ""
     while True:
         try:
             running = (get(url) or {}).get("running")
             if running == version:
                 return True, f"v{version} answers"
-            last = f"v{running} answers instead of v{version}"
+            last = f"v{running} still answers"
         except (OSError, ValueError) as e:
-            last = f"no answer ({type(e).__name__}: {str(e)[:120]})"
+            last = ""
+            print(f"health check: {type(e).__name__}: {str(e)[:120]}", flush=True)    # update.log
         if clock() >= end:
-            return False, f"the panel is not healthy after {timeout} s: {last}"
+            return False, f"v{version} did not answer within {timeout} s" + (f": {last}" if last else "")
         sleep(2)

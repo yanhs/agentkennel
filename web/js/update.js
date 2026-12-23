@@ -36,6 +36,7 @@
                                                : ['Update to v' + d.last.to + ' failed', 'bad'];
     if (d.pending) return ['Update to ' + d.pending.tag + ' waits for idle agents', 'run'];
     if (d.available) return ['Update available: v' + d.latest, ''];
+    if (d.doors) return ['Run install.sh once more', 'bad'];
     return null;
   }
 
@@ -48,8 +49,14 @@
     for (const s of notes || []) {
       out += '<h3>v' + esc(s.version) + (s.title ? ' — ' + esc(s.title) : '') + '</h3>';
       let inList = false;
+      // a line wrapped in the file goes on with the one before it
+      const lines = [];
       for (const raw of String(s.body || '').split('\n')) {
-        const l = raw.trim();
+        const l = raw.trim(), prev = lines[lines.length - 1];
+        if (l && prev && !/^([-*]|#{3,}) /.test(l) && !/^#{3,} /.test(prev)) lines[lines.length - 1] += ' ' + l;
+        else lines.push(l);
+      }
+      for (const l of lines) {
         const li = /^[-*] /.test(l);
         if (inList && !li) { out += '</ul>'; inList = false; }
         if (!l) continue;
@@ -81,13 +88,23 @@
     return line ? ' ' + line : '';
   }
 
+  // Until install.sh runs once more, the terminals listen without a login of their own. The version
+  // that made the update may not know that, so its "to finish" gives way to the reason.
+  const doorsLine = cmd => 'Run ' + cmd + ' once more (it may ask for your sudo password): until you do, ' +
+    'other accounts on this machine can reach your terminals.';
+  function todoLine(d) {
+    const todo = ((d.last && d.last.todo) || []).filter(t => !(d.doors && t.startsWith('install.sh changed')));
+    if (d.doors) todo.unshift(doorsLine(d.doors));
+    return todo.map(t => ' ' + t + (/[.!?]$/.test(t) ? '' : '.')).join('');
+  }
+
   function message(d) {
     const j = d.job, last = d.last;
     if (j && j.state === 'lost') return [j.error || 'The update stopped.', 'bad'];
     if (j) return ['Updating: ' + (j.step || 'starting') + '. The panel restarts by itself; your terminals keep running.', 'warn'];
     if (last) {
       if (last.state === 'done') return ['Updated from v' + last.from + ' to v' + last.to + '.' +
-        (last.todo && last.todo.length ? ' ' + last.todo.join(' ') : '') + hooksLine(last), 'good'];
+        todoLine(d) + hooksLine(last), d.doors ? 'warn' : 'good'];
       let t = (last.state === 'refused' ? 'Not updated: ' : 'The update failed at ' + (last.step || 'a step') + ': ') + (last.error || 'unknown error') + '.';
       if (last.state === 'refused') t += ' Nothing was changed.';
       if (last.state === 'rolled-back') t += ' Rolled back: v' + last.from + ' runs as before.';
@@ -100,6 +117,7 @@
     if (note) return [note, ''];
     if (d.available && d.kind === 'docker') return ['Run this on your server, in the folder with docker-compose.yml. ' +
       'It restarts the container: conversations and files stay, but an agent at work is stopped.', ''];
+    if (d.doors) return [doorsLine(d.doors), 'bad'];
     if (d.error) return ['Could not check for a new release: ' + d.error, 'bad'];
     return ['', ''];
   }
