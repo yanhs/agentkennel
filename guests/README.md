@@ -214,6 +214,7 @@ python3 guests/guestctl.py list [--json]           guests, state, use and limits
 python3 guests/guestctl.py limit <name> <tokens>   the weekly token limit (subscription mode; 5 hours: a seventh)
 python3 guests/guestctl.py stop|start <name>       pause / resume (the pass stops working too)
 python3 guests/guestctl.py recreate <name>         new container on the current image, same data
+python3 guests/guestctl.py recreate <name> --powers docker|short   root's powers inside: all of Docker's, or the short list (new guests)
 python3 guests/guestctl.py disk-move <name> [--gb N]   onto a disk of its own (no open terminals; old volumes kept)
 python3 guests/guestctl.py move-domain --from <old>   every address on <old> moves to GUESTS_DOMAIN; old ones redirect
 python3 guests/guestctl.py image-tag               the guest image new sandboxes get

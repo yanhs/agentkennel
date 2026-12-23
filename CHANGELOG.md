@@ -6,7 +6,9 @@ All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 
 - **Telegram: the answer looks the way Claude wrote it**: bold, italics, `code`, code blocks, headings, lists, links. A table is preformatted text with its columns lined up. If Telegram refuses a message, the same words go out plain.
 - **Telegram: an answer longer than the terminal's screen comes whole.** Claude Code keeps nothing above the screen, so the start of a long answer was missing in the chat.
-- **Agents can ask before each command:** `AGENTKENNEL_PERMISSIONS=ask`. The default is unchanged: they don't.
+- **Agents can ask before each command:** `AGENTKENNEL_PERMISSIONS=ask`. The default is unchanged: they don't. The answer is given in the terminal or by a button in Telegram, not on the task board.
+- **Telegram: a permission question shows the command it is about**, whole. Before, only "Do you want to proceed?" came. A button answers only the question it stands under: an old "Yes" no longer allows whatever is open now.
+- **Guests: root in a new sandbox has fewer powers** (8 of Docker's 14 capabilities). `apt`, PostgreSQL, npm, pip, services, Playwright's Chromium (with `--no-sandbox`, as before) and Tailscale in userspace mode work. What no longer works in a new sandbox: an SSH server (it needs chroot), raw network scans, packages that set file capabilities. For one guest: `guestctl recreate <name> --powers docker` gives them back, `--powers short` takes them away again. Guests you already have keep what they have.
 - **Docker: the update window says where to run the command** and that it stops agents at work; the README has the update steps too.
 
 ## v2.9.0 — Timers keep a terminal loaded; the panel says when the Claude key is refused; a calmer, stricter login

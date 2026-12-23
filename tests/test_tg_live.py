@@ -95,7 +95,8 @@ def test_read_sends_the_question_as_buttons(monkeypatch):
     text, kb = sent[-1]
     assert "Do you want to proceed?" in text
     datas = [b.callback_data for row in kb.inline_keyboard for b in row]
-    assert datas == ["msel:6:1", "msel:6:2"]
+    assert [d.rsplit(":", 1)[0] for d in datas] == ["msel:6:1", "msel:6:2"]
+    assert "rm -f $F/*.png" in text                        # what the Yes allows
 
 
 def test_the_reread_after_a_pick_sends_the_question_as_buttons(monkeypatch):

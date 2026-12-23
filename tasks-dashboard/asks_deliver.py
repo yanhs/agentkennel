@@ -29,7 +29,7 @@ import library_cli    # noqa: E402
 LIBRARY_CLI = str(ROOT / "library_cli.py")
 READY_TIMEOUT = 45
 TMUX_TIMEOUT = 15
-TUI_MARKERS = ("bypass permissions", "shift+tab", "esc to interrupt", "? for shortcuts")
+TUI_MARKERS = ("bypass permissions", "manual mode on", "shift+tab", "esc to interrupt", "? for shortcuts")
 MENU_MARKERS = ("to navigate", "to select", "esc to cancel")
 _locks: dict[str, threading.Lock] = {}
 _locks_guard = threading.Lock()

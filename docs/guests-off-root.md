@@ -1,7 +1,8 @@
 # Guests off root: design note
 
-Status 23.12.2026: a proposal. Nothing is built; the tests of step 1 are written and wait
-(`guests/tests/test_sandbox_powers.py`). running sandboxes were only looked at, from outside.
+Status 23.12.2026: step 1 is built, for new sandboxes only (`guests/powers.py`,
+`guests/tests/test_sandbox_powers.py`). Steps 2 and 3 are proposals. running sandboxes were only
+looked at, from outside.
 
 ## In short
 
@@ -51,8 +52,19 @@ image's own base):
 - `guestctl recreate` keeps what a guest has, so an existing guest never changes by accident.
 - Expected to break: an SSH server inside (it uses chroot), raw network scans, a package that
   insists on file capabilities.
-- Back: `recreate` with the flag off.
-- Not measured: the real guest image with Claude signed in, Chromium, Tailscale (one guest runs it).
+- Back, for one guest: `guestctl recreate <name> --powers docker`.
+
+On the real guest image (23.12.2026, a throwaway guest made with `guestctl add`), its Claude was
+given ordinary work with the short list on: PostgreSQL from `apt`, a Python page with tests, both
+kept running as services, Playwright with Chromium and a screenshot. All done.
+
+- Chromium runs with `--no-sandbox` only. The refusal is "Running as root without --no-sandbox is
+  not supported", a check for root, not for capabilities.
+- Tailscale starts in userspace mode (not signed in). The ordinary mode needs `/dev/net/tun`,
+  which sandboxes never had.
+- `recreate` kept the list; `--powers docker` and back worked, files stayed.
+- Not measured: a guest on its own disk (this one was on Docker volumes); an SSH server was not
+  tried, only the chroot it needs.
 
 ## Step 2: the sandbox's root is nobody on the server
 

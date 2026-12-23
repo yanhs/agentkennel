@@ -77,6 +77,8 @@ docker compose up -d --wait && docker compose logs agentkennel | grep setup
 > do without you; the [Security model](#-security-model) says what the password guards.
 > **Why, and how to change it:** an agent that stops at every command does nothing while you are
 > away; `AGENTKENNEL_PERMISSIONS=ask` in `.env` makes them ask ([Configuration](docs/configuration.md)).
+> You then answer in the terminal, or in Telegram with a button under the command itself. The task
+> board can't answer these: it is for the questions agents ask in their own words.
 
 **Latest: v2.9.0** — a terminal with a pending timer stays loaded until it fires, and the panel says when the Claude key is refused. [CHANGELOG](CHANGELOG.md)
 

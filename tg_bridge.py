@@ -73,6 +73,7 @@ import tg_forwarded
 import tg_ask_buttons        # a board question's answers as buttons
 import tg_format             # request, answer and tools look different (per terminal)
 import tg_live               # one live reply window per terminal
+import tg_permission
 import tg_sign               # the last line of a message: whose text it is
 import tg_pins               # terminals with a bot of their own
 import tg_follow             # turns the agent starts by itself
@@ -314,7 +315,7 @@ READY_TIMEOUT = 45         # s to wait for a just-loaded Claude to draw its scre
 _fresh: dict[str, float] = {}   # cs-<id> → monotonic time the bridge loaded it
 
 _CTRL_NL = re.compile(r"[\x00-\x09\x0b-\x1f\x7f-\x9f]")   # control chars except \n
-_TUI_MARKERS = ("bypass permissions", "shift+tab", "esc to interrupt", "? for shortcuts")
+_TUI_MARKERS = ("bypass permissions", "manual mode on", "shift+tab", "esc to interrupt", "? for shortcuts")
 
 
 def _lib_file() -> str:
@@ -1159,7 +1160,7 @@ def parse_menu(pane: str) -> dict | None:
         return None
     opts = []          # (num, title, is_current), bottom-to-top
     descs = {}         # num -> description (the indented line(s) under the option)
-    question = ""
+    question, screen = "", ""
     buf = []           # buffered description lines (bottom-to-top) for the option above
     i = foot - 1
     while i >= 0:
@@ -1181,6 +1182,8 @@ def parse_menu(pane: str) -> dict | None:
                     qs = lines[j].strip()
                     if qs and qs[0] not in "☐☑":
                         question = qs
+                        if tg_permission.is_prompt({"question": qs}):
+                            screen = tg_permission.on_screen(lines, j)
                         break
                     j -= 1
                 break
@@ -1201,12 +1204,14 @@ def parse_menu(pane: str) -> dict | None:
         return None
     current = next((n for n, _, c in opts if c), nums[0])
     return {"question": question, "options": [(n, t) for n, t, _ in opts],
-            "current": current, "descs": descs}
+            "current": current, "descs": descs, "screen": screen}
 
 
 def enrich_menu(menu: dict, path: str | None, baseline: set[str]) -> dict:
     """Replace the pane-parsed question/option titles with the cleaner text from
     the transcript's AskUserQuestion tool_use, when the option count matches."""
+    if tg_permission.is_prompt(menu):        # what exactly is being allowed
+        return tg_permission.add(menu, path)
     aq = last_askuserquestion(path, baseline)
     if not aq:
         return menu
@@ -1268,7 +1273,8 @@ def _chat_option(menu: dict) -> int | None:
 
 
 def _menu_keyboard(aid: str, menu: dict) -> InlineKeyboardMarkup:
-    rows = [[InlineKeyboardButton(f"{n}. {t[:48]}", callback_data=f"msel:{aid}:{n}")]
+    key = f":{menu['key']}" if menu.get("key") else ""     # a permission question: only this one
+    rows = [[InlineKeyboardButton(f"{n}. {t[:48]}", callback_data=f"msel:{aid}:{n}{key}")]
             for n, t in _real_options(menu)]
     if _chat_option(menu) is not None:                 # Claude Code's 'Chat about this instead'
         rows.append([InlineKeyboardButton("💬 Talk", callback_data=f"mchat:{aid}")])
@@ -1277,7 +1283,8 @@ def _menu_keyboard(aid: str, menu: dict) -> InlineKeyboardMarkup:
 
 def _menu_text(menu: dict, chosen: int | None = None) -> str:
     descs = menu.get("descs") or {}
-    lines = ["📋 " + (menu["question"] or "Menu:")]
+    detail = menu.get("detail") or menu.get("screen")
+    lines = ([detail, ""] if detail else []) + ["📋 " + (menu["question"] or "Menu:")]
     for num, title in _real_options(menu):
         lines.append(f"{'✅' if num == chosen else '▫️'} {num}. {title}")
         d = descs.get(num)
@@ -1290,7 +1297,7 @@ def _menu_text(menu: dict, chosen: int | None = None) -> str:
 
 def menu_sig(menu: dict | None):
     """What makes two on-screen questions the same one (sent once, not on every look)."""
-    return (menu["question"], tuple(menu["options"])) if menu else None
+    return (menu["question"], tuple(menu["options"]), menu.get("screen")) if menu else None
 
 
 _shown_menu: dict[str, tuple] = {}   # session -> the question last sent as buttons
@@ -2237,7 +2244,7 @@ async def on_menu_select_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     if update.effective_user.id != OWNER_ID:
         await q.answer("no access"); return
-    _, aid, num = q.data.split(":")
+    _, aid, num, *key = q.data.split(":")
     target = int(num)
     session = session_for(aid)
     if not session or not has_session(session):
@@ -2245,9 +2252,16 @@ async def on_menu_select_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     menu = parse_menu(visible(session))      # re-parse NOW (state may have changed)
     if not menu:
         await q.answer("menu already closed"); return
+    path = transcript_path(aid)
+    if tg_permission.is_prompt(menu):
+        menu = tg_permission.add(menu, path)
+        if key != [menu["key"]]:             # an old "Yes" must not allow another command
+            await q.answer("Another question is open now")
+            await ctx.bot.send_message(q.message.chat_id, _menu_text(menu),
+                                       reply_markup=_menu_keyboard(aid, menu))
+            return
     title = dict(menu["options"]).get(target, str(target))
     await q.answer(f"✅ {title}")
-    path = transcript_path(aid)
     async with lock_for(session):
         baseline = baseline_uuids(path)      # post-answer reply = anything new
         delta = target - menu["current"]

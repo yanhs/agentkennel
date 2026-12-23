@@ -115,6 +115,8 @@ def is_junk(line):
     # 03.12.2026 a permission prompt reached Telegram as "Do you want to proceed? / 2. No"
     if re.match(r'^\s*❯\s*\d+\.\s+\S', line):
         return False
+    if re.match(r"^\s*[⏵⏸]", line):          # the status bar of any permission mode
+        return True
     # Pure box-drawing / whitespace
     if re.match(r'^[\s─━═╭╮╰╯│┃┌┐└┘├┤┬┴┼╱╲░▒▓▘▝▖▗▀▄█▌▐]+$', line):
         return True
@@ -163,7 +165,7 @@ _SPINNER_CHARS = "✻✶✳✽✺✷✸✹✼❋✢❂⊹∗*·"
 # "◯ general-purpose  waiting on 3 shells · …") — terminal chrome, not the reply
 # (owner 17.12.2026: it took a lot of room at the bottom of a Telegram message).
 _STATUS_BAR_RE = re.compile(
-    r"^⏵|bypass permissions on|\? for shortcuts|accept edits on|plan mode on|to manage$",
+    r"^[⏵⏸]|bypass permissions on|\? for shortcuts|accept edits on|plan mode on|to manage$",
     re.IGNORECASE)
 
 
