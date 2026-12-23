@@ -136,7 +136,7 @@ def _go(a, reg: dict, gc) -> int:
     env, mnt = gc._container_env(name), disk.mount_point(name)
     old = {k: info[k] for k in REMEMBER if k in info}
     ip = gc.next_ip({v.get("ip") for v in reg.values()}, "guests")
-    own, shifted, began = "", False, time.time()
+    own, shifted, there, began = "", False, False, time.time()
     ran = gc.container_state(name) == "running"
     info["moving"] = {**old, "ran": ran}           # nobody starts it meanwhile; --recover reads it
     _save(gc, name, info)
@@ -150,7 +150,7 @@ def _go(a, reg: dict, gc) -> int:
         where.copy_image(own, "main", "guests")
         shifted = True
         shift.disk_to(mnt, where.SHIFT)
-        info["moving"]["there"] = True             # from here on a box of it may be in the second Docker
+        there = info["moving"]["there"] = True     # from here on a box of it may be in the second Docker
         _save(gc, name, info)
         where.put(name, "guests")
         docker(*gc.container_args(name, info["port"], env["ANTHROPIC_AUTH_TOKEN"], gc.envcompat.get("PASSWORD", env=env),
@@ -169,8 +169,12 @@ def _go(a, reg: dict, gc) -> int:
             docker("stop", "-t", "30", box)
     except BaseException as exc:                   # Ctrl-C too: a guest is never left between the two
         print(f"{name}: {keep.why(exc)}; putting it back", file=sys.stderr)
-        if where.of(name, {}) == "guests":
-            docker("rm", "-f", box, check=False)
+        if there:
+            info["moving"] = {**old, "ran": ran, "there": True}      # stays if the box there is not seen off
+            _save(gc, name, info)
+            aside = _off_there(name)
+            if aside:                              # nobody has worked in it
+                subprocess.run(where.on("guests", ["docker", "rm", aside]), capture_output=True, text=True)
         where.put(name, "main")
         if shifted:
             shift.disk_to(mnt, -where.SHIFT)
@@ -209,9 +213,9 @@ def _back(name: str, reg: dict, gc) -> int:
     return _first_again(name, reg, gc, old)
 
 
-def _off_there(name: str) -> None:
+def _off_there(name: str) -> str:
     """The box in the second Docker is off for good, and seen to be: two of them on one disk, each
-    with its own owners, would ruin it."""
+    with its own owners, would ruin it. Gives the name it was put aside under ("" = there was none)."""
     box = f"sbx-{name}"
 
     def ask(*words):
@@ -219,16 +223,22 @@ def _off_there(name: str) -> None:
     if not where.ready() or ask("version").returncode:
         raise SystemExit(f"{name}: the second Docker does not answer, and {box} may be in it. Start it first "
                          "(systemctl start docker-guests), then --recover again")
-    if ask("inspect", "-f", "{{.State.Status}}", box).returncode:
-        return                                     # it was never made, or has been renamed already
+    seen = ask("inspect", "-f", "{{.State.Status}}", box)
+    if seen.returncode:
+        if "no such" in seen.stderr.lower():
+            return ""                              # it was never made, or has been renamed already
+        raise SystemExit(f"{name}: the second Docker did not say whether {box} is there ({seen.stderr.strip()[-200:]}); "
+                         "nothing was changed")
     ask("update", "--restart", "no", box)
     ask("stop", "-t", "30", box)
     state = ask("inspect", "-f", "{{.State.Running}} {{.HostConfig.RestartPolicy.Name}}", box).stdout.split()
     if state != ["false", "no"]:
         raise SystemExit(f"{name}: {box} in the second Docker could not be stopped ({' '.join(state)}); nothing was changed")
-    r = ask("rename", box, f"left-{name}-{int(time.time())}")
+    aside = f"left-{name}-{int(time.time())}"
+    r = ask("rename", box, aside)
     if r.returncode:
         raise SystemExit(f"{name}: {box} in the second Docker could not be put aside ({r.stderr.strip()[-200:]})")
+    return aside
 
 
 def _recover(name: str, reg: dict, gc) -> int:

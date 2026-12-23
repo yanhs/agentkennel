@@ -18,6 +18,18 @@ All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 - `tg_tell.py --notify`: a message from an agent that needs no reply; it goes to the notifications bot.
 - `tg_tell.py` and `tracker.py ask --tg` now also work when the bot was set up on the Telegram page only
   (before, they needed the token in `.env`).
+- **The Update button follows AgentKennel to a history written anew.** The project's git history gets new commit
+  numbers soon after this release; files and releases stay the same. An install that has this version crosses by
+  itself. An older one is told that it has "commits that are not in the release": run the install command once more.
+
+## v2.12.2 — Guests: a failed move never leaves two sandboxes on one disk
+
+- **A `docker-move` that fails while the second Docker does not answer** no longer starts the old sandbox. The new one
+  could have come back later on the same disk and damaged it. The guest now stays off until
+  `guestctl docker-move <name> --recover` has seen the other one stopped. Only moves of guests into the second Docker
+  were affected, in 2.12.0 and 2.12.1.
+- **A guest's site that can't be published** because the web server's configuration may not be read is now told so in
+  plain words.
 
 ## v2.12.1 — Guests: a build step without a network, a firewall without a gap, and a move that can be recovered
 
