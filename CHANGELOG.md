@@ -2,7 +2,7 @@
 
 All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 
-## Unreleased
+## v2.9.0 — Timers keep a terminal loaded; the panel says when the Claude key is refused; a calmer, stricter login
 
 - **A terminal with a pending timer stays loaded until it fires**, on every install and however far off the timer is. Before, only a hook did that, for 6 hours, and where the hook was missing the terminal was unloaded after 2 idle hours and the timer did not fire. The whole rule: docs/architecture.md, "When a terminal is unloaded".
 - **The panel says when Anthropic refuses the server's Claude key** (`~/.claude/oauth.env` revoked or expired), and how to make a new one. Before, the terminals only answered "Please run /login".

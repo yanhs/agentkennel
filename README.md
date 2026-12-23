@@ -68,7 +68,7 @@ docker compose up -d --wait && docker compose logs agentkennel | grep setup
 > touch the host. [Safety](#-safety-what-agents-never-do-without-you) lists what they never
 > do without you; the [Security model](#-security-model) says what the password guards.
 
-**Latest: v2.8.9** — Telegram messages end with the name and code of the terminal they come from. [CHANGELOG](CHANGELOG.md)
+**Latest: v2.9.0** — a terminal with a pending timer stays loaded until it fires, and the panel says when the Claude key is refused. [CHANGELOG](CHANGELOG.md)
 
 ## How it compares
 
