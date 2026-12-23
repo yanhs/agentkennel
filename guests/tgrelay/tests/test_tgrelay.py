@@ -18,7 +18,7 @@ import turnstile as ts  # noqa: E402
 import tgrelay as tr  # noqa: E402
 import texts  # noqa: E402
 
-REAL = "8893376561:REAL-SECRET"
+REAL = "1234567890:REAL-SECRET"
 ANNA, BORIS = 1001, 2002
 
 

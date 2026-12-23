@@ -1027,7 +1027,13 @@ pull_repo() {  # an install that is there: forward to the latest release (or alo
   fi
   if [ -z "$tag" ]; then git -C "$DIR" pull --ff-only -q </dev/null; return; fi
   git -C "$DIR" fetch -q --no-tags origin "+refs/tags/$tag:refs/tags/$tag" </dev/null || return 1
-  git -C "$DIR" merge --ff-only -q "$tag" </dev/null || return 1    # newer code is left as it is
+  # an install exactly at a release may cross to a history written anew (new commit numbers, same files)
+  if ! git -C "$DIR" merge-base --is-ancestor HEAD "$tag" && ! git -C "$DIR" merge-base --is-ancestor "$tag" HEAD \
+     && git -C "$DIR" tag --points-at HEAD | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+    git -C "$DIR" reset -q --keep "$tag" </dev/null || return 1
+  else
+    git -C "$DIR" merge --ff-only -q "$tag" </dev/null || return 1    # newer code is left as it is
+  fi
   say "release $tag"
 }
 

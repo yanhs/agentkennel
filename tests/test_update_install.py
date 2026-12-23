@@ -56,6 +56,52 @@ def test_local_commits_stop_the_update(setup):
     assert problems and "not in the release" in problems[0]
 
 
+def rewritten(tmp_path):
+    """The same releases, every commit made anew: what a cleaned history looks like."""
+    new = tmp_path / "new"
+    new.mkdir()
+    bare, src = upstream(new)
+    git(src, "checkout", "-q", "--orphan", "anew", "v2.7.2")
+    git(src, "commit", "-q", "-m", "release 2.7.2, anew")
+    for v in ("2.7.3", "2.8.0"):
+        git(src, "checkout", "-q", f"v{v}", "--", ".")
+        git(src, "commit", "-q", "-m", f"release {v}, anew")
+        git(src, "tag", "-f", f"v{v}")
+    git(src, "push", "-q", "-f", str(bare), "anew:master", "v2.7.3", "v2.8.0")
+    return bare
+
+
+@pytest.mark.parametrize("detached", [False, True])
+def test_an_install_at_a_release_crosses_to_a_history_written_anew_and_back(setup, tmp_path, detached):
+    _, _, d = setup
+    if detached:
+        git(d, "checkout", "-q", "--detach", "v2.7.2")
+    old = I.head(str(d))
+    (d / "mine.txt").write_text("untracked, stays\n")
+    sha = I.fetch_tag(str(d), str(rewritten(tmp_path)), "v2.8.0")
+    assert I._ancestor(str(d), sha).returncode == 1
+    assert I.preflight(str(d), sha) == []
+    I.move_to(str(d), sha)
+    assert I.head(str(d)) == sha and I.branch(str(d)) == (None if detached else "master")
+    assert '"2.8.0"' in (d / "web" / "version.json").read_text()
+    assert (d / "mine.txt").read_text() == "untracked, stays\n" and not git(d, "status", "--porcelain", "-uno")
+    I.move_back(str(d), old, None if detached else "master")
+    assert I.head(str(d)) == old
+
+
+def test_own_work_never_crosses_to_a_history_written_anew(setup, tmp_path):
+    _, _, d = setup
+    sha = I.fetch_tag(str(d), str(rewritten(tmp_path)), "v2.8.0")
+    (d / "CHANGELOG.md").write_text("mine\n")
+    assert "CHANGELOG.md" in I.preflight(str(d), sha)[0]
+    git(d, "commit", "-qam", "mine")
+    mine = I.head(str(d))
+    assert "not in the release" in I.preflight(str(d), sha)[0]
+    with pytest.raises(Exception):
+        I.move_to(str(d), sha)
+    assert I.head(str(d)) == mine
+
+
 def test_move_to_a_tag_keeps_the_branch_and_back_restores_it(setup):
     bare, src, d = setup
     old = I.head(str(d))

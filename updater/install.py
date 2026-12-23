@@ -9,6 +9,7 @@ branch): those are yours, and an update would lose or tangle them."""
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 
 OFF_WORDS = ("0", "off", "no", "false")
@@ -61,6 +62,18 @@ def fetch_tag(install_dir, url, tag):
     return git(install_dir, "rev-parse", f"{tag}^{{commit}}")
 
 
+def _ancestor(install_dir, target):
+    return subprocess.run(["git", "-C", install_dir, "merge-base", "--is-ancestor", "HEAD", target],
+                          capture_output=True, text=True, timeout=60)
+
+
+def at_a_release(install_dir):
+    """This clone stands exactly at a release tag: nothing of the user's is in its commits, so
+    it may cross to a release whose history was written anew (its old commits have new numbers)."""
+    tags = git(install_dir, "tag", "--points-at", "HEAD").split()
+    return any(re.fullmatch(r"v\d+\.\d+\.\d+", t) for t in tags)
+
+
 def preflight(install_dir, target):
     """What stops moving this clone to commit `target` ([] = nothing)."""
     problems = []
@@ -69,19 +82,20 @@ def preflight(install_dir, target):
         files = ", ".join(line[3:] for line in changed.splitlines()[:5])
         problems.append(f"files of AgentKennel were changed here ({files}): commit or undo "
                         "those changes, then update")
-    r = subprocess.run(["git", "-C", install_dir, "merge-base", "--is-ancestor", "HEAD", target],
-                       capture_output=True, text=True, timeout=60)
-    if r.returncode == 1:
+    r = _ancestor(install_dir, target)
+    if r.returncode == 1 and not at_a_release(install_dir):
         problems.append("this install has commits that are not in the release (local work or "
                         "a development branch): update it with git yourself")
-    elif r.returncode != 0:
+    elif r.returncode not in (0, 1):
         problems.append(f"git could not compare this install with the release: {r.stderr.strip()[:200]}")
     return problems
 
 
 def move_to(install_dir, target):
     """The clone at `target`: its branch fast-forwarded, or a detached HEAD moved."""
-    if branch(install_dir):
+    if branch(install_dir) and _ancestor(install_dir, target).returncode == 1 and at_a_release(install_dir):
+        git(install_dir, "reset", "-q", "--keep", target)
+    elif branch(install_dir):
         git(install_dir, "merge", "-q", "--ff-only", target)
     else:
         git(install_dir, "checkout", "-q", "--detach", target)
