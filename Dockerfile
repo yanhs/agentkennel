@@ -14,12 +14,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # ttyd — static prebuilt binary (turns each tmux terminal into a browser WebSocket),
 # picked for the build machine's CPU: x86_64 (amd64) or aarch64 (arm64, e.g. Graviton/Ampere)
 ARG TTYD_VERSION=1.7.7
+# from the release's own SHA256SUMS; install.sh reads these lines too
+ARG TTYD_SHA256_x86_64=8a217c968aba172e0dbf3f34447218dc015bc4d5e59bf51db2f2cd12b7be4f55
+ARG TTYD_SHA256_aarch64=b38acadd89d1d396a0f5649aa52c539edbad07f4bc7348b27b4f4b7219dd4165
 RUN arch="$(uname -m)"; case "$arch" in \
-      x86_64|amd64) arch=x86_64 ;; aarch64|arm64) arch=aarch64 ;; \
+      x86_64|amd64) arch=x86_64; sha="$TTYD_SHA256_x86_64" ;; \
+      aarch64|arm64) arch=aarch64; sha="$TTYD_SHA256_aarch64" ;; \
       *) echo "unsupported CPU architecture for ttyd: $arch" >&2; exit 1 ;; \
     esac \
     && curl -fsSL -o /usr/local/bin/ttyd \
       "https://github.com/tsl0922/ttyd/releases/download/${TTYD_VERSION}/ttyd.${arch}" \
+    && echo "$sha  /usr/local/bin/ttyd" | sha256sum -c --quiet \
     && chmod +x /usr/local/bin/ttyd
 
 # the Claude Code CLI the agents run — pinned for reproducible builds. Newer one:

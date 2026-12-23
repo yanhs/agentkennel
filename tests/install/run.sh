@@ -218,8 +218,10 @@ if [ "$SCENARIO" = upgrade ]; then
 
   say "the new version: the working tree pushed on top (what a git pull gets)"
   (cd "$WORK/src" && git rm -rq . && tar -C "$WORK/src" -xf "$WORK/tree.tar" && git add -A \
-     && git -c user.name=t -c user.email=t@t commit -qm "new: working tree" \
-     && git push -q "$WORK/agentkennel.git" master)
+     && git -c user.name=t -c user.email=t@t commit -qm "new: working tree" && git tag v99.0.0 \
+     && touch NOT_RELEASED && git add NOT_RELEASED \
+     && git -c user.name=t -c user.email=t@t commit -qm "after the release" \
+     && git push -q "$WORK/agentkennel.git" master v99.0.0)
   docker cp "$WORK/agentkennel.git/." "$NAME:/opt/agentkennel.git/"
   docker exec "$NAME" chown -R ubuntu:ubuntu /opt/agentkennel.git
 
@@ -235,6 +237,7 @@ if [ "$SCENARIO" = upgrade ]; then
   expect "says the services moved" grep -q "moved the services to their new names" "$L"
   expect "kept the mode (--http from the old record)" grep -q "HTTP only (you chose --http at the last install)" "$L"
   expect "the code is the new one" as_ubuntu "test -f $OLD_DIR/envcompat.py"
+  expect "the new release, not the commit after it" as_ubuntu "test ! -e $OLD_DIR/NOT_RELEASED"
 
   UNITS_ACTIVE="agentkennel-status.service agentkennel-tasks.service agentkennel-sessions.service agentkennel-caddy.service agentkennel-reaper.timer agentkennel-services.service"
   units_state() {  # expect active + enabled for every new unit
@@ -325,6 +328,8 @@ fi
 (
   mkdir -p "$WORK/src" && tar -C "$WORK/src" -xf "$WORK/tree.tar" && cd "$WORK/src" \
   && git init -q -b master && git add -A && git -c user.name=t -c user.email=t@t commit -qm tree \
+  && git tag v99.0.0 && touch NOT_RELEASED && git add NOT_RELEASED \
+  && git -c user.name=t -c user.email=t@t commit -qm "after the release" \
   && git clone -q --bare "$WORK/src" "$WORK/agentkennel.git"
 )
 docker cp "$WORK/agentkennel.git" "$NAME:/opt/agentkennel.git"
@@ -422,6 +427,8 @@ expect "all agentkennel units enabled (start at boot)" units_enabled
 expect "services run as ubuntu, not root" running_as_ubuntu
 docker exec "$NAME" systemctl list-units 'agentkennel*' --all --no-legend --plain | tee "$WORK/units1"
 expect "claude installed for the user" docker exec -u ubuntu "$NAME" bash -lc 'claude --version'
+expect "the latest release, not the commit after it" docker exec "$NAME" bash -c \
+  'cd ~ubuntu/agentkennel && test -f status_server.py && test ! -e NOT_RELEASED'
 expect "ttyd + caddy + node in place" docker exec "$NAME" bash -c 'ttyd --version && caddy version && node --version'
 
 say "smoke (first run)"

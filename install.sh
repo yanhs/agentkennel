@@ -76,8 +76,18 @@
 set -Eeuo pipefail
 
 REPO_URL="${AGENTKENNEL_REPO_URL:-${AGENTDECK_REPO_URL:-https://github.com/yanhs/agentkennel.git}}"
-BRANCH="${AGENTKENNEL_BRANCH:-${AGENTDECK_BRANCH:-master}}"
-CADDY_VERSION="${CADDY_VERSION:-2.11.4}"
+# the code installed is the latest release (the newest vX.Y.Z tag); --master or
+# AGENTKENNEL_BRANCH=<branch> takes that branch as it is now instead
+BRANCH="${AGENTKENNEL_BRANCH:-${AGENTDECK_BRANCH:-}}"
+FROM_RELEASE=1; [ -z "$BRANCH" ] || FROM_RELEASE=0
+BRANCH="${BRANCH:-master}"
+# sha256 of what is downloaded, compared with the authors' own lists when a version is pinned
+# (ttyd's are next to its version in the Dockerfile). Another version needs its checksum:
+# CADDY_VERSION=… CADDY_SHA256=…, TTYD_VERSION=… TTYD_SHA256=…
+CADDY_PINNED=2.11.4
+CADDY_SHA256_AMD64=527fbf917c39189a1e3b31d34fa955601680b2d5c8055d2a87b8b9588dec7bb9
+CADDY_SHA256_ARM64=52d42ae12b3462097e9868da6dfed3c9648ae12edd3b3638102312af84cb6904
+CADDY_VERSION="${CADDY_VERSION:-$CADDY_PINNED}"
 NODE_MAJOR=22
 NODE_MIN=18                       # Claude Code runs on Node 18+; an existing one is kept
 SYSTEMD_DIR="${AGENTKENNEL_SYSTEMD_DIR:-${AGENTDECK_SYSTEMD_DIR:-/etc/systemd/system}}"
@@ -527,6 +537,7 @@ HTTPS by default: a free Let's Encrypt certificate on https://<ip>.sslip.io when
                      you're asked once (default: no) — a script never is
   --reset-password   forgot the dashboard password: prints a new one-time link to set
                      one; the old password and every signed-in browser stop working
+  --master           install the newest code from master instead of the latest release
   --uninstall        stop + remove the services (keeps terminals, board, password)
   --purge            with --uninstall: also delete ~/agentkennel and its data
   -h, --help         this help
@@ -552,6 +563,7 @@ parse_args() {
       --reset-password) RESET_PW=1 ;;
       --purge) PURGE=1 ;;
       --telegram) TELEGRAM=1 ;;
+      --master) FROM_RELEASE=0 ;;
       --guests) GUESTS_FLAG=1 ;;
       --no-guests) GUESTS_FLAG=0 ;;
       --http) HTTPS_OFF=1 ;;
@@ -869,15 +881,26 @@ dockerfile_arg() {  # a version pinned in the Dockerfile (one source for both in
   sed -n "s/^ARG $1=//p" "$DIR/Dockerfile" 2>/dev/null | head -n 1
 }
 
+check_sha() {  # check_sha FILE SHA256 NAME: stops unless the file is exactly the expected one
+  [ -n "$2" ] || die "$3: no known checksum for this version. Set its sha256 too (see the top of install.sh)"
+  printf '%s  %s\n' "$2" "$1" | sha256sum -c --status 2>/dev/null \
+    || die "$3: the downloaded file has the wrong checksum, so it was not installed. Try again; if it repeats, please report it"
+}
+
 install_ttyd() {
-  local ver asset tmp
-  ver="${TTYD_VERSION:-$(dockerfile_arg TTYD_VERSION)}"; ver="${ver:-1.7.7}"
+  local ver asset tmp pinned sha
+  pinned="$(dockerfile_arg TTYD_VERSION)"
+  ver="${TTYD_VERSION:-$pinned}"
+  [ -n "$ver" ] || die "no ttyd version in $DIR/Dockerfile"
   if [ -x /usr/local/bin/ttyd ] && /usr/local/bin/ttyd --version 2>/dev/null | grep -q "$ver"; then
     say "ttyd $ver already installed"; return 0
   fi
   asset="$(ttyd_asset "$ARCH")"
   tmp="$(mktemp)"
   curl -fsSL --retry 3 -o "$tmp" "https://github.com/tsl0922/ttyd/releases/download/$ver/$asset"
+  sha="${TTYD_SHA256:-}"
+  [ -n "$sha" ] || [ "$ver" != "$pinned" ] || sha="$(dockerfile_arg "TTYD_SHA256_${asset#ttyd.}")"
+  check_sha "$tmp" "$sha" "ttyd $ver"
   $SUDO install -m 0755 "$tmp" /usr/local/bin/ttyd
   rm -f "$tmp"
   say "ttyd $ver -> /usr/local/bin/ttyd"
@@ -886,7 +909,7 @@ install_ttyd() {
 install_caddy() {
   # the release binary, not the apt package: that one also enables its own caddy.service
   # on port 80, which would take the port --https needs and serve a default page
-  local v="$CADDY_VERSION" a tmp
+  local v="$CADDY_VERSION" a tmp sha
   if [ -x /usr/local/bin/caddy ] && /usr/local/bin/caddy version 2>/dev/null | grep -q "^v$v"; then
     say "Caddy $v already installed"; return 0
   fi
@@ -894,6 +917,11 @@ install_caddy() {
   tmp="$(mktemp -d)"
   curl -fsSL --retry 3 -o "$tmp/caddy.tgz" \
     "https://github.com/caddyserver/caddy/releases/download/v$v/caddy_${v}_linux_$a.tar.gz"
+  sha="${CADDY_SHA256:-}"
+  if [ -z "$sha" ] && [ "$v" = "$CADDY_PINNED" ]; then
+    case "$a" in amd64) sha="$CADDY_SHA256_AMD64" ;; arm64) sha="$CADDY_SHA256_ARM64" ;; esac
+  fi
+  check_sha "$tmp/caddy.tgz" "$sha" "Caddy $v"
   tar -xzf "$tmp/caddy.tgz" -C "$tmp" caddy
   $SUDO install -m 0755 "$tmp/caddy" /usr/local/bin/caddy
   rm -rf "$tmp"
@@ -955,21 +983,43 @@ install_claude() {
   NODE_DIR="$(dirname "$(command -v node)")"
 }
 
+latest_release() {  # latest_release URL — the newest vX.Y.Z tag there, "" if none; exit 1: no answer
+  local tags
+  tags="$(git ls-remote --tags --refs "$1" </dev/null)" || return 1
+  printf '%s\n' "$tags" | sed -n 's#.*refs/tags/\(v[0-9]*\.[0-9]*\.[0-9]*\)$#\1#p' | sort -V | tail -n 1
+}
+
+pull_repo() {  # an install that is there: forward to the latest release (or along its branch)
+  local tag=""
+  if [ "$FROM_RELEASE" = 1 ]; then
+    tag="$(latest_release "$(git -C "$DIR" remote get-url origin)")" || return 1
+  fi
+  if [ -z "$tag" ]; then git -C "$DIR" pull --ff-only -q </dev/null; return; fi
+  git -C "$DIR" fetch -q --no-tags origin "+refs/tags/$tag:refs/tags/$tag" </dev/null || return 1
+  git -C "$DIR" merge --ff-only -q "$tag" </dev/null || return 1    # newer code is left as it is
+  say "release $tag"
+}
+
 get_repo() {
-  local s; s="$(self_dir)"
+  local s tag=""; s="$(self_dir)"
   if [ -n "$s" ]; then
     DIR="$s"; say "using this clone as it is: $DIR"; return 0
   fi
   DIR="$(install_dir)"
   if [ -d "$DIR/.git" ]; then
     say "updating $DIR"
-    git -C "$DIR" pull --ff-only -q </dev/null \
+    pull_repo \
       || warn "couldn't fast-forward $DIR (local changes?) — installing the code that is there"
   elif [ -e "$DIR" ]; then
     die "$DIR exists but is not a git clone of AgentKennel. Move it away, or set AGENTKENNEL_DIR=/another/path"
   else
-    say "cloning $REPO_URL -> $DIR"
+    if [ "$FROM_RELEASE" = 1 ]; then
+      tag="$(latest_release "$REPO_URL")" || die "couldn't ask $REPO_URL for its latest release (network?). Try again"
+    fi
+    say "cloning $REPO_URL (${tag:+release }${tag:-branch $BRANCH}) -> $DIR"
     git clone -q -b "$BRANCH" "$REPO_URL" "$DIR" </dev/null
+    # the branch stands at the release: the dashboard's updates move it forward from there
+    [ -z "$tag" ] || git -C "$DIR" reset -q --hard "$tag"
     printf 'This folder was cloned by install.sh; `install.sh --uninstall --purge` may delete it.\n' \
       > "$DIR/$MARKER"
   fi
