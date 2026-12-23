@@ -148,9 +148,9 @@ def test_the_minute_job_recovers_even_when_the_rest_of_it_is_broken(tmp_path):
     shutil.copy(REPO / "idle_reaper.py", d)
     (d / "library.py").write_text("raise SystemExit('this version is broken')")
     (d / "updater" / "__init__.py").write_text("")
-    (d / "updater" / "recover.py").write_text("def main():\n    print('recovered')\n")
+    (d / "updater" / "recover.py").write_text("def main(install_dir):\n    print('recovered', install_dir)\n")
     r = subprocess.run([sys.executable, "idle_reaper.py"], cwd=d, capture_output=True, text=True, timeout=30)
-    assert "recovered" in r.stdout
+    assert f"recovered {d}" in r.stdout
 
 
 def test_install_sh_run_since_is_not_taken_back(env, monkeypatch, tmp_path):

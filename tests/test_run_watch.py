@@ -52,7 +52,7 @@ def test_a_message_that_did_not_arrive_is_tried_again(tmp_path):
 def test_a_quiet_minute_writes_nothing(tmp_path):
     """On a tmux server of its own that does not exist: nothing to unload, nothing in the log."""
     for name in os.listdir(ROOT):
-        if name.endswith(".py") or name == "backend":
+        if name.endswith(".py") or name in ("backend", "updater"):
             (tmp_path / name).symlink_to(ROOT / name)
     # a copy: the script keeps its state beside itself
     (tmp_path / "idle_reaper.py").unlink()

@@ -53,7 +53,7 @@ if __name__ == "__main__" and "--dry-run" not in sys.argv:
     # finished or taken back. This job runs even when the new panel doesn't start.
     try:
         from updater import recover
-        recover.main()
+        recover.main(HERE)
     except Exception as e:
         print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} update recovery: {type(e).__name__}: {e}", flush=True)
 import library  # noqa: E402  (hold markers)

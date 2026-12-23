@@ -143,8 +143,8 @@ def _finish(install_dir, udir, d, dp):
     return apply.finish(job, install_dir, udir, dp)
 
 
-def main():
-    r = recover(str(Path(__file__).resolve().parent.parent))
+def main(install_dir=None):
+    r = recover(install_dir or str(Path(__file__).resolve().parent.parent))
     if r:
         print(json.dumps({k: r.get(k) for k in ("state", "from", "to", "error", "stopped_at")}), flush=True)
 
