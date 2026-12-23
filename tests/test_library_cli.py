@@ -350,7 +350,9 @@ def test_the_name_is_cleaned_and_kept_short(tmp_path):
 
 
 def test_agents_ask_when_told_to(tmp_path, monkeypatch):
-    """AGENTKENNEL_PERMISSIONS=ask: no bypass flag; a typo must not quietly mean bypass."""
+    """AGENTKENNEL_PERMISSIONS=ask: no bypass flag; a typo must not quietly mean bypass. The mode
+    is named: left to itself Claude Code 2.1.357 starts in its auto mode and ran `touch` without a
+    question (seen 23.12.2026). "default" is the asking mode's name in every version."""
     m = _mod()
     e = {"id": "aaaaaaaa", "uuid": U1, "name": "x", "cwd": str(tmp_path)}
     for value, bypass in ((None, True), ("", True), ("bypass", True), ("ask", False), ("asks", False)):
@@ -359,6 +361,7 @@ def test_agents_ask_when_told_to(tmp_path, monkeypatch):
             monkeypatch.setenv("AGENTKENNEL_PERMISSIONS", value)
         argv = m.pane_argv(e, home=str(tmp_path / "h"), claude_bin="/opt/claude")
         assert ("--dangerously-skip-permissions" in argv) is bypass, value
+        assert ("--permission-mode default" in " ".join(argv)) is not bypass, value
 
 
 def test_no_name_no_flag(tmp_path):

@@ -599,9 +599,10 @@ def pane_argv(e, home=None, claude_bin=None, entries=None):
 
 def permission_flags():
     """Agents don't stop to ask before each command, unless AGENTKENNEL_PERMISSIONS=ask: Claude Code
-    then starts in its own default mode. A value we don't know counts as ask, the careful one."""
+    then starts in the mode that asks, by name: its own choice may be the auto mode, which doesn't.
+    A value we don't know counts as ask, the careful one."""
     mode = (envcompat.get("PERMISSIONS") or "bypass").strip().lower()
-    return ["--dangerously-skip-permissions"] if mode == "bypass" else []
+    return ["--dangerously-skip-permissions"] if mode == "bypass" else ["--permission-mode", "default"]
 
 
 def _model_flags(transcript, home):
