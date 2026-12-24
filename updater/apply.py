@@ -289,6 +289,7 @@ def _tell(result, install_dir, dp):
     said = "not set up"
     for token, chat in dp["targets"](install_dir):       # the next bot stands in for a silent one
         ok, why = dp["send"](token, chat, notify.message(result))
+        notify.log(token, ok)
         if ok:
             return "sent"
         said = f"failed: {why}"

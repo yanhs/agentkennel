@@ -225,7 +225,7 @@ def _off_there(name: str) -> str:
                          "(systemctl start docker-guests), then --recover again")
     seen = ask("inspect", "-f", "{{.State.Status}}", box)
     if seen.returncode:
-        if "no such" in seen.stderr.lower():
+        if "no such object" in seen.stderr.lower():    # "no such file", "no such host": it did not answer
             return ""                              # it was never made, or has been renamed already
         raise SystemExit(f"{name}: the second Docker did not say whether {box} is there ({seen.stderr.strip()[-200:]}); "
                          "nothing was changed")

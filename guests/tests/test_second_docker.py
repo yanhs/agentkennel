@@ -24,7 +24,7 @@ class Docker:
     """Both Dockers in one: writes down what is asked (">" = the second one), fails on demand."""
 
     def __init__(self):
-        self.calls, self.fail, self.after_stop = [], [], "false no"
+        self.calls, self.fail, self.after_stop, self.says = [], [], "false no", "no"
 
     def __call__(self, words, **kw):
         words = [str(w) for w in words]
@@ -46,7 +46,7 @@ class Docker:
             out = "true" if "Running" in line else "running"
         if bad and kw.get("check"):
             raise gc.subprocess.CalledProcessError(1, words, stderr="no space left on device")
-        return NS(returncode=1 if bad else 0, stdout=out, stderr="no" if bad else "")
+        return NS(returncode=1 if bad else 0, stdout=out, stderr=self.says if bad else "")
 
     def at(self, start):
         return next(i for i, c in enumerate(self.calls) if c.startswith(start))
@@ -354,6 +354,19 @@ def test_recover_never_leaves_two_sandboxes_on_one_disk(server, monkeypatch, why
     with pytest.raises(SystemExit):
         go(recover=True)
     assert not d.has("start") and not server.shifted and entry()["moving"]
+
+
+@pytest.mark.parametrize("says,never_made", [
+    ("error: no such object: sbx-anna", True), ("Error: No such object: sbx-anna", True),
+    ("dial unix /run/docker-guests.sock: connect: no such file or directory", False),
+    ("error during connect: lookup docker: no such host", False), ("Error: No such container: sbx-anna", False)])
+def test_only_no_such_object_means_the_other_box_was_never_made(server, says, never_made):
+    server.docker.fail, server.docker.says = [">inspect -f {{.State.Status}}"], says
+    if never_made:
+        assert move._off_there("anna") == ""
+    else:
+        with pytest.raises(SystemExit, match="did not say"):
+            move._off_there("anna")
 
 
 @pytest.mark.parametrize("why", ["down", "deaf", "says nothing of it", "runs on", "comes back at boot", "keeps its name"])

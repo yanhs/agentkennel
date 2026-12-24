@@ -173,16 +173,19 @@ def notify_owner(text: str, settings: Optional[Mapping[str, str]] = None,
     if not (bots and owner):
         raise RuntimeError("nowhere to send: set GUEST_BOT_TOKEN + OWNER_TG_ID "
                            "(or GUESTS_NOTIFY_CMD) in guests/.env")
+    names = {token: "guests' bot", **({b: "main" for b in bots if b not in (note, token)}), note: "notify"}
     for n, tok in enumerate(bots):
         try:
             post(f"https://api.telegram.org/bot{tok}/sendMessage",
                  {"chat_id": owner, "text": text}, timeout=30)
         except (OSError, ValueError):
+            tg_bots.sent(names[tok], "guests", False)
             if tok == note:
                 tg_bots.answered("notify", False)
             if n == len(bots) - 1:
                 raise
             continue
+        tg_bots.sent(names[tok], "guests", True)
         if tok == note:
             tg_bots.answered("notify", True)
         return

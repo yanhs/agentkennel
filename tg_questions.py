@@ -123,8 +123,10 @@ class Questions:
         except Exception as ex:          # noqa: BLE001
             log.warning("questions bot did not send: %s", type(ex).__name__)
             tg_bots.answered(NAME, False)
+            tg_bots.sent(NAME, "bridge", False)
             return None
         tg_bots.answered(NAME, True)
+        tg_bots.sent(NAME, "bridge", True)
         if aid:
             if chat_id is not None:
                 self.home[aid] = chat_id

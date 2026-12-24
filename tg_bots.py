@@ -25,6 +25,7 @@ import tg_pins
 HERE = os.path.dirname(os.path.abspath(__file__))
 KEYS = {"main": "token", "questions": "questions_token", "notify": "notify_token"}
 NAMES = {"main": "main bot", "questions": "questions bot", "notify": "notifications bot"}
+LOG_MAX = 256 * 1024                    # bytes; then the older half goes
 POLLED = ("main", "questions")          # these read their updates: one reader per bot
 TOKEN_RE = re.compile(r"\d+:[A-Za-z0-9_-]+")
 
@@ -72,6 +73,29 @@ def answered(role: str, ok: bool) -> None:
             state[role] = int(time.time())
         save(state, _state_path())
     except OSError:                    # a sender that may not write here: the message matters more
+        pass
+
+
+def log_path() -> str:
+    return conf_path() + ".log"
+
+
+def sent(bot: str, sender: str, ok: bool) -> None:
+    """One line about a message: when, which bot, who sent it, whether Telegram took it. Never its text."""
+    try:
+        path = log_path()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600)
+        with os.fdopen(fd, "a+b") as f:
+            f.write(f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} {NAMES.get(bot, bot)} | {sender} | "
+                    f"{'sent' if ok else 'NOT sent'}\n".encode())
+            f.flush()
+            if f.tell() > LOG_MAX:
+                f.seek(-(LOG_MAX // 2), os.SEEK_END)
+                rest = f.read().split(b"\n", 1)[-1]
+                f.truncate(0)
+                f.write(rest)
+    except OSError:                    # the message matters more than its line
         pass
 
 

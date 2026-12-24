@@ -157,3 +157,39 @@ def test_the_page_says_when_a_bot_is_silent_until_it_answers(tg, monkeypatch):
     tg.down.clear()
     assert tg.tell("--notify", "again") == 0 and tg.sent[-1][0] == NOTE
     assert says not in page.tg_render()
+
+
+def log_lines():
+    try:
+        with open(tg_bots.log_path()) as f:
+            return [line.split(maxsplit=1)[1].strip() for line in f]
+    except OSError:
+        return []
+
+
+def test_every_message_leaves_a_line_with_the_bot_and_the_sender_but_no_text(tg, capsys):
+    tg.conf(**BOTH)
+    tg.tell("--notify", "backup is done")
+    ask(capsys)
+    tg.tell("look at this")
+    tg.down = {NOTE}
+    tg.tell("--notify", "backup is done")
+    assert log_lines() == [f"notifications bot | terminal {A} | sent", f"questions bot | terminal {A} | sent",
+                           f"main bot | terminal {A} | sent", f"notifications bot | terminal {A} | NOT sent",
+                           f"main bot | terminal {A} | sent"]
+    with open(tg_bots.log_path()) as f:
+        text = f.read()
+    assert not any(x in text for x in ("backup", "look at", "Ship it", MAIN, ASK, NOTE))
+    assert os.stat(tg_bots.log_path()).st_mode & 0o777 == 0o600
+
+
+def test_the_log_of_messages_does_not_grow_for_ever(tg, monkeypatch):
+    monkeypatch.setattr(tg_bots, "LOG_MAX", 2000)
+    for n in range(200):
+        tg_bots.sent("notify", f"guests {n}", True)
+    assert os.path.getsize(tg_bots.log_path()) <= 2100 and "guests 199 |" in log_lines()[-1]
+
+
+def test_a_log_that_cannot_be_written_does_not_stop_a_message(tg, monkeypatch):
+    monkeypatch.setattr(tg_bots, "log_path", lambda: "/proc/no/such.log")
+    assert tg.tell("look at this") == 0 and len(tg.sent) == 1

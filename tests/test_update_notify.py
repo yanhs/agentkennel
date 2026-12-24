@@ -25,7 +25,7 @@ def test_else_the_bridge_service_settings_in_the_installs_env_file(tmp_path):
     assert N.target(str(tmp_path), env=env) == ("3:svc", "77")
 
 
-def test_the_main_bot_stands_in_for_a_silent_notifications_bot(tmp_path):
+def test_the_main_bot_stands_in_for_a_silent_notifications_bot(tmp_path, monkeypatch):
     from updater import apply
     conf = tmp_path / "telegram.json"
     env = {"AGENTKENNEL_TG_CONF": str(conf)}
@@ -40,7 +40,11 @@ def test_the_main_bot_stands_in_for_a_silent_notifications_bot(tmp_path):
         return token == "3:svc", "Unauthorized"
     dp = dict(targets=lambda d: N.targets(d, env=env), send=send)
     result = {"state": "done", "from": "1", "to": "2"}
+    monkeypatch.setenv("AGENTKENNEL_TG_CONF", str(conf))
     assert apply._tell(result, str(tmp_path), dp) == "sent" and asked == ["2:notes", "3:svc"]
+    log = (tmp_path / "telegram.json.log").read_text()
+    assert [x.split(maxsplit=1)[1] for x in log.splitlines()] == ["notifications bot | update | NOT sent",
+                                                                  "main bot | update | sent"]
     dp["send"] = lambda *a: (False, "Unauthorized")
     assert apply._tell(result, str(tmp_path), dp) == "failed: Unauthorized"
 

@@ -176,6 +176,10 @@ def test_a_silent_bot_is_stood_in_for_by_the_next(tmp_path, monkeypatch, dead, t
     say()
     assert got == [taken]
     assert bool(ge.tg_bots.silent_since("notify")) == bool(dead)
+    names = {"3:NOTE": "notifications bot", "2:MAIN": "main bot", "1:T": "guests' bot"}
+    log = Path(ge.tg_bots.log_path()).read_text()
+    assert [x.split(maxsplit=1)[1] for x in log.splitlines()] == (
+        [f"{names[t]} | guests | NOT sent" for t in dead] + [f"{names[taken]} | guests | sent"])
     dead = ("1:T", "2:MAIN", "3:NOTE")
     with pytest.raises(OSError):
         say()

@@ -51,6 +51,16 @@ def target(install_dir, env=None):
     return next(iter(targets(install_dir, env)), None)
 
 
+def log(token, ok):
+    """A line about this message (tg_bots.sent): which bot, whether Telegram took it."""
+    try:
+        import tg_bots                  # not in every release an update can go back to
+        note = tg_bots.load().get(tg_bots.KEYS["notify"])
+        tg_bots.sent("notify" if note and token == note else "main", "update", ok)
+    except (ImportError, AttributeError):
+        pass
+
+
 def _plain(markdown):
     return re.sub(r"\*\*(.+?)\*\*", r"\1", re.sub(r"`([^`]*)`", r"\1", markdown or ""))
 

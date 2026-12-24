@@ -171,8 +171,10 @@ def tell(aid: str, text: str, qid: str | None = None, sender=None, store=None,
         mid, last = None, n == len(chunks) - 1
         if own and not via:
             mid = say(own, part if pin_token else tg_notices.notice_text(sign, part), "", last)
+            role = "questions" if ask_token else "notify"
             if not pin_token:
-                tg_bots.answered("questions" if ask_token else "notify", mid is not None)
+                tg_bots.answered(role, mid is not None)
+            tg_bots.sent("the terminal's own bot" if pin_token else role, f"terminal {aid}", mid is not None)
             if mid is not None:
                 own_ids.append(mid)
                 continue
@@ -181,6 +183,7 @@ def tell(aid: str, text: str, qid: str | None = None, sender=None, store=None,
         if own:
             part = f"⚠️ ({via})\n" + part
         mid = say(token, part, api_base, last)
+        tg_bots.sent("main", f"terminal {aid}", mid is not None)
         if mid is None:
             break
         ids.append(mid)

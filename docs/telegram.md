@@ -50,6 +50,8 @@ asked for there yourself (`/read`, `/services`, "Restart anyway?"), an agent's p
 message, because your reply to it goes back to that agent, and a warning that one of AgentKennel's own
 timers keeps failing, because it needs your hands. A bot that isn't set, or doesn't answer, is stood in for by the
 main one, so nothing is lost, and the Telegram page says since when that bot has been silent.
+`.sessions/telegram.json.log` has a line for every question and notification: when, which bot, who sent it and
+whether Telegram took it, never the text.
 
 **For agents:** `tg_tell.py --notify "<text>"` for what needs no reply; without `--notify` the message goes to the
 main bot, where a reply comes back to you.
