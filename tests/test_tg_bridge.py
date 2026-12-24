@@ -28,7 +28,7 @@ def test_session_for_known():
 
 def test_session_for_unknown():
     assert tb.session_for("99") is None
-    assert tb.session_for("13") is None     # 1..12 are Claude terminals (9/10 since 08cd8c7)
+    assert tb.session_for("13") is None     # 1..12 are Claude terminals (9/10 since cc4e6c5)
 
 
 # --- send_text: literal text, PAUSE, then Enter (the submission fix) -------

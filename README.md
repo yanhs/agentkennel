@@ -99,7 +99,7 @@ docker compose up -d --wait && docker compose logs agentkennel | grep setup
 > "switch to auto mode" ends the questions in that terminal. The task
 > board can't answer these: it is for the questions agents ask in their own words.
 
-**Latest: v2.13.1** — the panel's page always loads whole on a server install. v2.13.0: two more Telegram bots if you want them, one for questions with buttons and one for notifications; the main bot takes over from one that does not answer. [CHANGELOG](CHANGELOG.md)
+**Latest: v2.13.2** — a log of Telegram messages sent, and a safer recovery of a guest's move. v2.13.1: the panel's page always loads whole on a server install. v2.13.0: two more Telegram bots if you want them, one for questions with buttons and one for notifications; the main bot takes over from one that does not answer. [CHANGELOG](CHANGELOG.md)
 
 ## How it compares
 
@@ -217,7 +217,8 @@ and seconds show it is still working.
 - **Update or repair:** the panel says **Update available** when a new release is out and
   updates itself in one click (a backup first, rolled back if the new version doesn't answer;
   see [Configuration](docs/configuration.md)); or run the same command again. Running agents
-  keep running.
+  keep running. **A version older than 2.13.0** can't update from the panel (it says it has "commits that are
+  not in the release"): run the install command once more; your terminals, board and password stay.
   **Remove:** `~/agentkennel/install.sh --uninstall` takes the services away and what it wrote into
   `~/.claude`, and keeps your terminals, board and password;
   add `--purge` to delete the folder too (only one the installer cloned itself).

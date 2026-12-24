@@ -29,7 +29,7 @@
 #        internal-alt            443 taken → https://<name>:8443 with Caddy's own CA
 #        http                    ./install.sh --http → plain http on :8765
 #        upgrade                 not a fresh install: AgentDeck as it was before v2.1.0
-#                                (OLD_REF, default ba949b9, from `git archive`) is installed
+#                                (OLD_REF, default 5e75191, from `git archive`) is installed
 #                                with --http, gets a password, a terminal and a board task;
 #                                then the working tree's installer runs the curl | bash way.
 #                                Checked: the agentdeck-* units are gone, agentkennel-* run
@@ -176,7 +176,7 @@ expect "PID 1 is systemd" test "$(docker exec "$NAME" cat /proc/1/comm)" = syste
 
 # ── SCENARIO=upgrade: AgentDeck (before v2.1.0) installed, then this installer ─────
 if [ "$SCENARIO" = upgrade ]; then
-  OLD_REF="${OLD_REF:-ba949b9}"
+  OLD_REF="${OLD_REF:-5e75191}"
   OLD_DIR=/home/ubuntu/agentdeck            # the old default folder: it must be kept
   OLD_TMUX="$OLD_DIR/.sessions/tmux"
   as_ubuntu() { docker exec -u ubuntu -w /home/ubuntu -e HOME=/home/ubuntu "$NAME" bash -c "$1"; }

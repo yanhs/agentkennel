@@ -1,5 +1,5 @@
 """nginx servers keep every byte: the text each guests' address gets on nginx, pinned to
-golden_nginx.json — captured from master 8f788b1's own render_vhost / render_gone /
+golden_nginx.json — captured from master 31b8f49's own render_vhost / render_gone /
 render_moved / guestctl.dashboard_vhost / owner_entry_location / files_vhost, before the
 Caddy backend existed. Checked here through the paths that now write it: the renderer
 NginxConf, guestctl with no conf, and the flows with nginx-shaped ops."""

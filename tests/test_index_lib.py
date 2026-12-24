@@ -2775,7 +2775,7 @@ def test_dashboard_text_fields_keep_their_normal_paste(browser, site):
         ctx.close()
 
 
-# ── adversarial review of 2a34986: a tmux mouse selection is already cancelled
+# ── adversarial review of 4b8e334: a tmux mouse selection is already cancelled
 # by tmux on mouseup (copy-selection-and-cancel), so nothing stays highlighted.
 # Ctrl+C may take it as "copy" only RIGHT after the drag, in the same terminal —
 # never seconds later, never in another terminal, or

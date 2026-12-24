@@ -18,7 +18,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "backend"
 # the last commit with status_server.py in one file
-ONE_FILE = "33e8054"
+ONE_FILE = "d4c50e2"
 
 
 def fresh():
