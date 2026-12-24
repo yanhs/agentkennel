@@ -99,7 +99,7 @@ docker compose up -d --wait && docker compose logs agentkennel | grep setup
 > "switch to auto mode" ends the questions in that terminal. The task
 > board can't answer these: it is for the questions agents ask in their own words.
 
-**Latest: v2.12.2** — for servers with guests: a sandbox made anew keeps the programs its guest installed, and an opt-in second Docker makes root in a sandbox an ordinary user on your server. [CHANGELOG](CHANGELOG.md)
+**Latest: v2.13.0** — two more Telegram bots if you want them, one for questions with buttons and one for notifications; the main bot takes over from one that does not answer. [CHANGELOG](CHANGELOG.md)
 
 ## How it compares
 

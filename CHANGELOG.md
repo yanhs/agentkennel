@@ -2,7 +2,7 @@
 
 All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 
-## Unreleased
+## v2.13.0 — Three Telegram bots: main, questions, notifications
 
 - **Three Telegram bots, if you want them: main, questions, notifications.** The Telegram page takes two
   more bots. The questions bot gets what waits for your answer, with buttons that work there: Claude's
