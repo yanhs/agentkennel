@@ -35,6 +35,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -83,9 +84,9 @@ def main():
         r = urllib.request.Request(base + path, data=data, method=method, headers=headers or {})
         try:
             with op.open(r, timeout=20) as resp:
-                return resp.status, dict(resp.headers), resp.read()
+                return resp.status, resp.headers, resp.read()
         except urllib.error.HTTPError as e:
-            return e.code, dict(e.headers), e.read()
+            return e.code, e.headers, e.read()
 
     # 0. wait until Caddy + status_server answer
     deadline = time.time() + a.wait
@@ -169,6 +170,11 @@ def main():
           f"{code} {assets}")
     bad = [(p, c) for p in assets for c, _, _ in [req("GET", p)] if c != 200]
     check("every css/ and js/ file 200", not bad, f"{bad}")
+    # as a browser asks: all at once. One by one hid a queue of 5 that refused the rest (2.11.0-2.13.0)
+    with ThreadPoolExecutor(64) as pool:
+        got = list(pool.map(lambda p: (p, req("GET", p)[0]), (assets * 64)[:256]))
+    bad = sorted({(p, c) for p, c in got if c != 200})
+    check("the same files, 64 at once: every one 200", not bad, f"{bad}")
     code, _, body = req("GET", "/index-lib.html")
     check("GET /index-lib.html = the dashboard", code == 200 and body == page, f"got {code}")
 

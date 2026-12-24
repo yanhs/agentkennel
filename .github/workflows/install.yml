@@ -76,6 +76,28 @@ jobs:
         if: failure()
         run: sudo journalctl -u 'agentkennel-*' --no-pager -n 200 || true
 
+  first-visit:
+    name: a browser's first visit to a fresh install, no file refused
+    runs-on: ubuntu-24.04
+    env:
+      AGENTKENNEL_ACME_CA: https://127.0.0.1:9/directory
+      AGENTKENNEL_CERT_WAIT: "20"
+    steps:
+      - uses: actions/checkout@v5
+      - name: ./install.sh --yes
+        run: ./install.sh --yes | tee /tmp/install.log
+      - name: Chromium
+        run: |
+          python3 -m venv /tmp/pw && /tmp/pw/bin/pip install --quiet playwright
+          /tmp/pw/bin/playwright install --with-deps chromium >/dev/null
+      - name: the first visit and 20 more loads
+        run: >-
+          /tmp/pw/bin/python tests/install/first_visit.py https://127.0.0.1:8765
+          "$(grep -o '/login?setup=[A-Za-z0-9_-]*' /tmp/install.log | tail -1)"
+      - name: logs on failure
+        if: failure()
+        run: sudo journalctl -u 'agentkennel-*' --no-pager -n 100 || true
+
   guests:
     name: install.sh --guests, then guests/install.sh, on a fresh VM
     runs-on: ubuntu-24.04
