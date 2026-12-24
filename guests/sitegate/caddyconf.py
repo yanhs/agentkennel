@@ -36,6 +36,8 @@ nginx -> Caddy, directive by directive:
                                                        (Caddy's file_server follows
                                                        symlinks, so it is not used)
   add_header ... always                                header_down ... (every answer)
+  (nginx's own 502 page)                               handle_errors: OFF_PAGE to a person,
+                                                       the bare error to a program
 """
 
 from __future__ import annotations
@@ -52,6 +54,21 @@ BODY_MAX = "50MiB"             # nginx: client_max_body_size 50m
 # open terminals outlive a reload (nginx: old workers) by this much; short, because each
 # reload keeps the old handlers until then (the site gate rate-limits reloads too)
 STREAM_CLOSE_DELAY = "10m"
+# What a person sees when nothing answers behind an address. It says nothing about whose it is:
+# anyone may open it. One line, no braces and no backticks (it sits in a Caddyfile).
+OFF_PAGE = (
+    '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+    '<meta name="viewport" content="width=device-width, initial-scale=1">'
+    '<meta name="color-scheme" content="light dark"><meta name="robots" content="noindex">'
+    '<meta http-equiv="refresh" content="20"><title>Not running</title></head>'
+    '<body style="margin:0;min-height:100vh;display:grid;place-items:center;'
+    'font:16px/1.5 system-ui,sans-serif"><main style="max-width:26rem;padding:1.5rem">'
+    '<h1 style="font-size:1.5rem;line-height:1.25;margin:0 0 .5rem">%s</h1>'
+    '<p style="margin:0">If it was just started, give it a moment. '
+    'This page checks again every 20 seconds.</p></main></body></html>'
+)
+SANDBOX_OFF = "This sandbox is switched off"
+SITE_OFF = "This site is not running"      # published: the sandbox may be on, its app is not
 
 
 def _host(host: str) -> str:
@@ -94,6 +111,22 @@ def _entry_block(path: str, upstream: str) -> str:
     )
 
 
+def _off_block(heading: str) -> str:
+    """Caddy could not reach the sandbox. An answer from the sandbox itself, a 502 too, never
+    comes here."""
+    page = OFF_PAGE.replace("%s", heading)
+    return (
+        "\thandle_errors 502 503 504 {\n"
+        "\t\t@page header Accept *text/html*\n"
+        "\t\thandle @page {\n"
+        '\t\t\theader Content-Type "text/html; charset=utf-8"\n'
+        '\t\t\theader Cache-Control "no-store"\n'
+        f"\t\t\trespond `{page}` {{err.status_code}}\n"
+        "\t\t}\n"
+        "\t}\n"
+    )
+
+
 def render_site(host: str, ip: str, port, tls: bool = True,
                 entry: Optional[Tuple[str, str]] = None,
                 origin: Optional[Tuple[str, str]] = None) -> str:
@@ -131,7 +164,8 @@ def render_site(host: str, ip: str, port, tls: bool = True,
         f"\t\t\tstream_close_delay {STREAM_CLOSE_DELAY}\n"
         "\t\t}\n"
         "\t}\n"
-        "}\n"
+        + _off_block(SANDBOX_OFF if entry else SITE_OFF)
+        + "}\n"
     )
 
 

@@ -2,6 +2,12 @@
 
 All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 
+## Unreleased
+
+- **Guests: a switched-off sandbox says so.** Its address answered with an empty 502. Now a person reads "This sandbox
+  is switched off" (or, at a published site, "This site is not running"), and the page checks again by itself; it
+  doesn't say whose it is. With Caddy only; an address made earlier gets the page when its sandbox is next recreated.
+
 ## v2.13.2 — The project's history has new commit numbers; a log of Telegram messages sent
 
 - **The project's git history has new commit numbers since 24 December 2026.** Today's files are the same, the
