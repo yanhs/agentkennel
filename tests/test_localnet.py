@@ -115,3 +115,24 @@ def test_a_second_copy_does_not_take_the_live_socket(run):
         localnet.server(ThreadingHTTPServer, "api", H)
     assert localnet.urlopen("http://127.0.0.1:3011/", timeout=5).status == 200
     s.shutdown(), s.server_close()
+
+
+@pytest.mark.parametrize("where", ["socket", "port"])
+def test_a_page_load_of_connections_at_once_is_not_refused(run, monkeypatch, where):
+    """One page load opens dozens of connections at once: every file asks the login server first. A
+    Unix socket with a full queue refuses at once (a port makes them wait): Caddy answered 502 and a
+    new install's first page came up without some of its scripts (24.12.2026)."""
+    if where == "port":
+        monkeypatch.delenv("AGENTKENNEL_RUN")
+    s = localnet.server(ThreadingHTTPServer, "login", H, 0)         # accepts nothing yet: all of them queue
+    got = []
+    try:
+        for _ in range(100):
+            c = socket.socket(s.socket.family, socket.SOCK_STREAM)
+            got.append(c)
+            c.settimeout(0.5)
+            c.connect(s.socket.getsockname())
+    finally:
+        for c in got:
+            c.close()
+        s.server_close()

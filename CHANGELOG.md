@@ -2,6 +2,13 @@
 
 All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 
+## v2.13.1 — A new install's first page loads whole
+
+- **The panel's page could come up without some of its parts.** Since 2.11.0 a server install refused some of the
+  connections a page load opens at once (502), so scripts were missing now and then; on a new install the
+  "Getting started" terminal could stay away. The panel's servers now let hundreds of connections wait their
+  turn. Installs with Docker were not affected. If your page looked half empty, update and reload it.
+
 ## v2.13.0 — Three Telegram bots: main, questions, notifications
 
 - **Three Telegram bots, if you want them: main, questions, notifications.** The Telegram page takes two

@@ -19,6 +19,9 @@ import envcompat
 
 PORTS = {"api": 3011, "live": 3014, "buffer": 3045, "login": 3046, "paste": 3047,
          "tasks": 9308, "sess": 3031, "caddy": 2019}
+# Connections that may wait to be accepted. Python's own 5 is less than one page load opens at once, and
+# a full Unix socket refuses instead of making the caller wait: Caddy answers 502.
+QUEUE = 512
 DEFAULT_RUN = Path(__file__).resolve().parent / ".sessions" / "run"
 
 
@@ -71,11 +74,13 @@ def server(cls, name: str, handler, port=None):
     """An http.server of class `cls`, on the socket or on 127.0.0.1:port."""
     d = run_dir()
     if not d:
-        return cls(("127.0.0.1", PORTS[name] if port is None else port), handler)
+        OnPort = type(cls.__name__, (cls,), {"request_queue_size": QUEUE})
+        return OnPort(("127.0.0.1", PORTS[name] if port is None else port), handler)
     path = make_run_dir(d) / f"{name}.sock"
 
     class OnSocket(cls):
         address_family = socket.AF_UNIX
+        request_queue_size = QUEUE
 
         def server_bind(self):
             if _alive(self.server_address):             # as a port in use would say
