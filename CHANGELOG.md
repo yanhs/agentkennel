@@ -4,8 +4,8 @@ All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 
 ## v2.13.2 — The project's history has new commit numbers; a log of Telegram messages sent
 
-- **The project's git history has new commit numbers since 24 December 2026.** Files and releases are the same. From 2.13.0
-  on, the Update button crosses by itself. **An older version** says that it has "commits that are not in the release"
+- **The project's git history has new commit numbers since 24 December 2026.** Today's files are the same, the
+  releases keep their names, and in old versions a few names and addresses were replaced. From 2.13.0 on, the Update button crosses by itself. **An older version** says that it has "commits that are not in the release"
   and changes nothing: run the install command once more; your terminals, board and password stay. Docker installs
   update as always. A clone you work in: `git fetch --force --tags origin`, then put your own commits on the new `master`.
 - **Telegram: a log of what was sent.** `.sessions/telegram.json.log` has a line for every question and notification: when,
