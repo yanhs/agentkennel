@@ -45,10 +45,10 @@ SAY = ("Ask for what you need, in plain words", "The agent does the work, step b
        "Done: here is your page")
 STRIP_CSS = """i{all:unset;flex:none;width:1.45em;height:1.45em;border-radius:50%;background:#818cf8;color:#14142a;
   text-align:center;font:600 .82em/1.45em Inter,sans-serif}span{text-wrap:balance}"""
-ZOOM = 1.5                            # the phone's text field is small: the camera moves in on it for the typing
+ZOOM = {True: 1.5, False: 1.22}       # phone, computer: the camera moves in on the text field for the typing
 KEY_JS = """on => { let k = document.getElementById('enterKey');
   if (!k) { k = document.createElement('div'); k.id = 'enterKey'; k.textContent = 'Enter \\u21b5'; document.body.append(k);
-    k.style.cssText = 'position:fixed;right:20px;bottom:88px;z-index:2147483000;padding:9px 17px;border-radius:9px;'
+    k.style.cssText = 'position:fixed;right:20px;bottom:74px;z-index:2147483000;padding:9px 17px;border-radius:9px;'
       + 'background:#818cf8;color:#14142a;font:600 19px Inter,sans-serif;box-shadow:0 5px 0 #4f56b8'; }
   k.style.display = on ? 'block' : 'none'; }"""
 
@@ -69,8 +69,9 @@ class Story(ml.Loop):
         if self.zoom == 1:
             return pic
         from PIL import Image
-        w, h = pic.width / self.zoom, pic.height / self.zoom       # the bottom left corner stays in view
-        return pic.resize(pic.size, Image.LANCZOS, box=(0, pic.height - h, w, pic.height))
+        w, h = pic.width / self.zoom, pic.height / self.zoom
+        x = 0 if self.phone else pic.width - w                     # the bottom corner where the field is stays in view
+        return pic.resize(pic.size, Image.LANCZOS, box=(x, pic.height - h, x + w, pic.height))
 
     def move(self, pg, to: float, steps: int = 7) -> None:
         start = self.zoom
@@ -108,6 +109,7 @@ def open_panel(b, base, film):
     pg.click(f'#list .card[data-sid="{SID}"] .proj')
     pg.frame_locator("#wrap iframe").locator(".box").wait_for()
     term = next(f for f in pg.frames if f"arg={SID}" in f.url)
+    pg.add_style_tag(content="#sideFoot{visibility:hidden}")     # the version: it would go stale on the site
     ms.settle(pg)
     md.overlay(pg)
     return ctx, pg, errs, term, look
@@ -121,11 +123,19 @@ def ask(pg, film, term) -> None:
     else:
         term.evaluate("() => window.focus()")
     pg.keyboard.type(BEFORE)
-    film.shot(pg, 1.0)
+    box = pg.frame_locator("#wrap iframe").locator(".box").bounding_box()
+    field = pg.locator("#mobText").bounding_box() if film.phone else box
+    pg.evaluate(rp.CALLOUT_JS, [[field[k] for k in ("x", "y", "width", "height")], box["y"] if film.phone else None])
+    typed = BEFORE
     if film.phone:
-        film.move(pg, ZOOM)
+        pg.evaluate("t => callText(t)", typed)
+    film.shot(pg, 1.0)
+    film.move(pg, ZOOM[film.phone])
     for c in rp.REQUEST[len(BEFORE):]:
         pg.keyboard.type(c)
+        typed += c
+        if film.phone:
+            pg.evaluate("t => callText(t)", typed)
         film.shot(pg, 1 / ml.FPS)
     film.hold(0.7)
     if film.phone:
@@ -136,13 +146,17 @@ def ask(pg, film, term) -> None:
         film.shot(pg, 0.6)
         pg.keyboard.press("Enter")
         pg.evaluate(KEY_JS, False)
+    pg.evaluate(rp.CALLOUT_JS, [None, None])
     assert term.evaluate("() => window.sent") == rp.REQUEST
 
 
 def work(pg, film, term, look) -> None:
     """2. The list of steps, ticked one by one. The clock beside it jumps: a real run takes minutes."""
     look("working")
-    film.shot(pg, 0.9)
+    if film.zoom != 1:
+        film.shot(pg, 0.5)                                # sent: the field is empty, the request is in the conversation
+        film.move(pg, 1.0)
+    film.shot(pg, 0.8)
     film.scene(2)
     term.evaluate("() => add('&#9679; Sure. I will do it in three steps:')")
     tick = 0
