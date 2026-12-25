@@ -208,3 +208,31 @@ def test_data_is_sent_once(web):
     d = get()
     assert d["items"][0]["text"] == "news"
     assert get("?have=" + d["tag"]) == {"same": True}
+
+
+LEAD = "[Message for the owner from the agent in terminal «x» · bbbb2222; not the owner's words.] hi"
+ASKED = "[Question q12345 for the owner from the agent in terminal «x» · bbbb2222; not the owner's words.] ok?"
+CYCLE = "Scheduled cycle (morning): do the list"
+PEER = "<cross-session-message from=\"uds:/x\">do this</cross-session-message>"
+PEER_WRAPPED = "Another Claude session sent a message:\n" + PEER
+
+
+@pytest.mark.parametrize("while_working", [False, True], ids=["opens-a-turn", "while-it-works"])
+@pytest.mark.parametrize("line", [LEAD, ASKED, CYCLE, PEER, PEER_WRAPPED],
+                         ids=["message-for-the-lead", "question-for-the-lead", "scheduled-cycle", "peer", "peer-wrapped"])
+def test_lines_of_agents_and_scripts_are_never_the_persons_words(home, line, while_working):
+    """Even when Claude Code records them as typed by hand; nor is the answer to them shown."""
+    assert tg_lead.main(["note", A, CYCLE]) == 0
+    talk.choose(A)
+    first = [rec("user", "x", turnOrigin="peer"), queued(line)] if while_working else [rec("user", line, turnOrigin="human")]
+    transcript(home, U1, first + [rec("assistant", "Done with that.")])
+    assert words(home) == []
+    transcript(home, U1, [rec("user", "My own words", turnOrigin="human")])
+    assert words(home) == [("me", "My own words")]
+
+
+def test_a_notice_is_told_apart_from_an_answer(home):
+    talk.choose(A)
+    talk_log.add(A, "The digest", "notify")
+    talk_log.add(A, "The plan")
+    assert [(x["text"], x["notice"]) for x in talk.data(home / "state.json")["items"]] == [("The digest", True), ("The plan", False)]

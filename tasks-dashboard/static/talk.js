@@ -59,10 +59,11 @@ function rowOf(x) {
   el.dataset.id = x.id;
   if (x.k === 'day') { el.className = 'day'; el.textContent = x.text; return el; }
   el.className = 'msg ' + (x.k === 'me' ? 'me' : x.k === 'ask' ? 'ask' + (x.ask.status !== 'answered' ? ' open' : '') : 'them')
-    + (x.going ? ' going' : '');
+    + (x.going ? ' going' : '') + (x.notice ? ' notice' : '');
   const b = document.createElement('div');
   b.className = 'bubble';
-  if (x.k === 'me') b.textContent = x.text; else b.innerHTML = x.k === 'ask' ? askHtml(x) : html(x.text);
+  if (x.k === 'me') b.textContent = x.text; else b.innerHTML = x.k === 'ask' ? askHtml(x)
+    : (x.notice ? '<p class="label">Notice · no answer needed</p>' : '') + html(x.text);
   const m = document.createElement('div');
   m.className = 'meta';
   m.textContent = x.going ? 'Sending…' : when(x.t);
@@ -186,12 +187,12 @@ function state() {
     : n ? (n === 1 ? '1 question waits for you' : n + ' questions wait for you') : last.working ? 'Working' : '';
 }
 
-$('state').onclick = () => {                // to the next question that waits, round and round
+$('state').onclick = () => {                // to the oldest question that waits; again: to the next one
   const open = [...feed.querySelectorAll('.ask.open')];
   if (!open.length) return;
-  const top = feed.getBoundingClientRect().top + 12;
-  const next = open.find(e => e.getBoundingClientRect().top > top + 4 && e !== asked) || open[0];
-  asked = next;
+  const at = open.findIndex(e => e.dataset.id === asked);
+  const next = open[(at + 1) % open.length];
+  asked = next.dataset.id;
   next.scrollIntoView({ block: 'start' });
 };
 

@@ -133,7 +133,8 @@ def data(state: Path) -> dict:
     items, owed = _reader.read(_transcript(e))
     for n, x in enumerate(talk_log.read()):
         if x.get("aid") in ids:
-            items.append({"id": f"n{n}-{x['t']}", "k": "news", "t": x["t"], "text": x["text"]})
+            items.append({"id": f"n{n}-{x['t']}", "k": "news", "t": x["t"], "text": x["text"],
+                          "notice": x.get("kind") == "notify"})
     qs = asks.for_page(state)
     said = [(asks.one_line(q["answer"]), asks._secs(q["answered_at"]) or 0) for q in qs
             if q["status"] == "answered" and q["via"] == "telegram"]
@@ -161,7 +162,7 @@ def send(text) -> tuple[int, dict]:
     if e is None:
         return 409, {"error": "choose who you talk to first"}
     ok, why = asks_deliver.deliver(e["id"], line)
-    return (200, {"ok": True}) if ok else (502, {"error": why})
+    return (200, {"ok": True}) if ok else (502, {"error": why.replace(", then Retry", ", then send again")})
 
 
 def explain() -> tuple[int, dict]:

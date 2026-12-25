@@ -53,6 +53,9 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .more { border: 0; background: none; padding: 6px 0 0; color: var(--accent); font-size: 14px; }
 .long { max-height: 360px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 75%, transparent); mask-image: linear-gradient(#000 75%, transparent); }
 
+/* a notice (a digest, "done"): quieter than an answer, and says what it is */
+.notice .bubble { background: none; border-style: dashed; color: var(--dim); font-size: 15px; }
+
 .ask .bubble { width: min(100%, 620px); max-width: 100%; }
 .ask.open .bubble { border-color: var(--accent); }
 .label { font-size: 13px; color: var(--dim); margin: 0 0 4px; }

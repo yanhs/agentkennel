@@ -23,7 +23,8 @@ import tg_lead
 FIRST_TAIL = 48_000_000
 KEEP = 400
 _ANSWER_LINE = re.compile(r"Owner's answer to question q[0-9a-f]{4,8} «")
-_NOT_WORDS = ("<command-", "<local-command-", "<bash-", "<system-reminder", "[Request interrupted")
+_NOT_WORDS = ("<cross-session-message", "Another Claude session sent a message", "<task-notification",
+              "<command-", "<local-command-", "<bash-", "<system-reminder", "[Request interrupted")
 _WANTED = (b'"turnOrigin"', b'"queued_command"', b'"end_turn"', b'[Request interrupted')
 
 

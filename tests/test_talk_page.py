@@ -72,6 +72,7 @@ def fill(home):   # noqa: F811
     now = time.time()
     iso = lambda s: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - s))   # noqa: E731
     talk_log.add(A, "Good morning. Today: the new prices, then the photos.", now=now - 90000)
+    talk_log.add(A, "Today: the site was updated twice. Nothing broke.", "notify", now=now - 80000)
     transcript(home, U1, [rec("user", "How is the shop doing?", t=iso(4000), turnOrigin="human"),
                           rec("assistant", ANSWER, t=iso(3900))])
     q = asks.create(home / "state.json", "Which photo goes first?", A, "«Manager» · " + A, options=["Left", "Right"], now=now - 3000)
@@ -121,6 +122,23 @@ def test_it_fits(site, browser, width, theme):
     pg.click("#state")                                         # "1 question waits": a tap goes to it
     assert pg.evaluate("document.querySelector('.ask.open').getBoundingClientRect().top < innerHeight - 200")
     assert "curl" not in pg.locator("#feed").inner_text() and not errors
+    pg.close()
+
+
+def test_the_count_leads_to_the_oldest_question_first(site, browser):
+    home, url = site   # noqa: F811
+    talk.choose(A)
+    for i in range(3):
+        asks.create(home / "state.json", f"Question number {i}?", A, "x", now=time.time() - 9000 + i * 3000)
+        for k in range(12):
+            talk_log.add(A, "news " * 30, now=time.time() - 8900 + i * 3000 + k)
+    pg = browser.new_page(viewport={"width": 390, "height": 844})
+    pg.goto(url)
+    pg.wait_for_selector(".ask.open")
+    for i in (0, 1, 2, 0):
+        pg.click("#state")
+        at = pg.evaluate(f"[...document.querySelectorAll('.ask.open')][{i}].getBoundingClientRect().top")
+        assert 40 < at < 700, (i, at)
     pg.close()
 
 
