@@ -145,8 +145,8 @@ def _shipped_max_out():
                for r in pricing.load()["models"].values())
 
 
-@pytest.mark.parametrize("model", ["claude-sonnet-5-6", "claude-fable-5-3", "claude-opus-5-6",
-                                   "claude-haiku-5-6", "claude-opus-4-9-20270101"])
+@pytest.mark.parametrize("model", ["claude-sonnet-5-19", "claude-fable-5-19", "claude-opus-5-19",
+                                   "claude-haiku-5-19", "claude-opus-4-9-20270101"])
 def test_a_new_minor_version_of_a_known_family_is_unknown(model):
     assert pricing.usd(model, {"output_tokens": 1_000_000}) == pytest.approx(_shipped_max_out())
 
@@ -196,3 +196,12 @@ def test_a_version_extending_id_gets_the_max_whatever_follows(tmp_path, model):
 def test_a_date_or_a_word_after_the_key_still_matches(tmp_path, model, out):
     p = _table_with_a_dearer_max(tmp_path)
     assert pricing.usd(model, {"output_tokens": 1_000_000}, path=p) == pytest.approx(out)
+
+
+@pytest.mark.parametrize("model,row", [
+    ("claude-opus-5-6", (4, 20, 5, 0.20)), ("claude-fable-5-2", (8, 40, 10, 0.20)),
+    ("claude-sonnet-5-6", (2, 10, 2.5, 0.10)), ("claude-haiku-5-5", (0.10, 0.50, 0.125, 0.01))])
+def test_todays_models_have_their_own_price(model, row):
+    """A model missing from the table is charged the dearest row: a guest's week then ends several times too early."""
+    kinds = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+    assert [round(pricing.usd(model, {k: 1000}) * 1000, 6) for k in kinds] == list(row)

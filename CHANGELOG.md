@@ -5,6 +5,8 @@ All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 ## Unreleased
 
 - **Chat: what you pasted is a quote.** A message with a paste in it showed Claude Code's own `<pasted_content>` tag.
+- **Guests: Opus 5.6 and Sonnet 5.6 have their own price.** They were missing from the table and were charged as the
+  dearest model, so a guest's limit ran out several times too early.
 
 ## v2.14.0 — Chat: talk with one agent in plain words
 
