@@ -236,3 +236,20 @@ def test_a_notice_is_told_apart_from_an_answer(home):
     talk_log.add(A, "The digest", "notify")
     talk_log.add(A, "The plan")
     assert [(x["text"], x["notice"]) for x in talk.data(home / "state.json")["items"]] == [("The digest", True), ("The plan", False)]
+
+
+def test_a_paste_is_a_quote_without_its_tag(home):
+    talk.choose(A)
+    paste = lambda t: f'<pasted_content id="7b65">\n{t}\n</pasted_content id="7b65">'    # noqa: E731
+    transcript(home, U1, [
+        rec("user", "\n\n" + paste("The plan:\n- prices") + "\n\n Why Monday?", turnOrigin="human"),
+        queued("Look: " + paste("one") + " and " + paste("two")),
+        rec("user", "\n\n" + paste("A long message of their own,\nput in at once") + "\n", turnOrigin="human")])
+    items = talk.data(home / "state.json")["items"]
+    assert [x["text"] for x in items] == ["The plan:\n- prices\n\nWhy Monday?", "Look:\n\none\n\nand\n\ntwo",
+                                          "A long message of their own,\nput in at once"]
+    assert [x.get("parts") for x in items] == [
+        [{"quote": True, "text": "The plan:\n- prices"}, {"quote": False, "text": "Why Monday?"}],
+        [{"quote": False, "text": "Look:"}, {"quote": True, "text": "one"},
+         {"quote": False, "text": "and"}, {"quote": True, "text": "two"}],
+        None]                                     # nothing but a paste: their message, not a quote

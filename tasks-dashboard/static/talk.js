@@ -62,7 +62,11 @@ function rowOf(x) {
     + (x.going ? ' going' : '') + (x.notice ? ' notice' : '');
   const b = document.createElement('div');
   b.className = 'bubble';
-  if (x.k === 'me') b.textContent = x.text; else b.innerHTML = x.k === 'ask' ? askHtml(x)
+  if (x.k === 'me' && x.parts) for (const p of x.parts) {       // what they pasted: a quote
+    const q = document.createElement(p.quote ? 'blockquote' : 'div');
+    q.textContent = p.text;
+    b.append(q);
+  } else if (x.k === 'me') b.textContent = x.text; else b.innerHTML = x.k === 'ask' ? askHtml(x)
     : (x.notice ? '<p class="label">Notice · no answer needed</p>' : '') + html(x.text);
   const m = document.createElement('div');
   m.className = 'meta';

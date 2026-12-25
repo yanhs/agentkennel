@@ -73,7 +73,8 @@ def fill(home):   # noqa: F811
     iso = lambda s: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - s))   # noqa: E731
     talk_log.add(A, "Good morning. Today: the new prices, then the photos.", now=now - 90000)
     talk_log.add(A, "Today: the site was updated twice. Nothing broke.", "notify", now=now - 80000)
-    transcript(home, U1, [rec("user", "How is the shop doing?", t=iso(4000), turnOrigin="human"),
+    transcript(home, U1, [rec("user", '<pasted_content id="7b65">\nThe photos wait for the prices.\n</pasted_content id="7b65">'
+                              "\n\n Why? How is the shop doing?", t=iso(4000), turnOrigin="human"),
                           rec("assistant", ANSWER, t=iso(3900))])
     q = asks.create(home / "state.json", "Which photo goes first?", A, "«Manager» · " + A, options=["Left", "Right"], now=now - 3000)
     asks.mark_telegram(home / "state.json", q["id"], "Left", now=now - 2900)
@@ -121,6 +122,8 @@ def test_it_fits(site, browser, width, theme):
     shot(pg, f"chat-{width}-{theme}-top")
     pg.click("#state")                                         # "1 question waits": a tap goes to it
     assert pg.evaluate("document.querySelector('.ask.open').getBoundingClientRect().top < innerHeight - 200")
+    assert pg.locator(".me blockquote").inner_text() == "The photos wait for the prices."
+    assert "pasted_content" not in pg.locator("#feed").inner_text()
     assert "curl" not in pg.locator("#feed").inner_text() and not errors
     pg.close()
 

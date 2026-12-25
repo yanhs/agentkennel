@@ -2,6 +2,10 @@
 
 All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 
+## Unreleased
+
+- **Chat: what you pasted is a quote.** A message with a paste in it showed Claude Code's own `<pasted_content>` tag.
+
 ## v2.14.0 — Chat: talk with one agent in plain words
 
 - **Chat: talk with one agent in plain words.** A new Chat button in the top bar. Pick the agent

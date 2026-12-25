@@ -25,6 +25,7 @@ KEEP = 400
 _ANSWER_LINE = re.compile(r"Owner's answer to question q[0-9a-f]{4,8} «")
 _NOT_WORDS = ("<cross-session-message", "Another Claude session sent a message", "<task-notification",
               "<command-", "<local-command-", "<bash-", "<system-reminder", "[Request interrupted")
+_PASTE = re.compile(r'<pasted_content id="[^"]*">\n?(.*?)\n?</pasted_content(?: id="[^"]*")?>', re.S)
 _WANTED = (b'"turnOrigin"', b'"queued_command"', b'"end_turn"', b'[Request interrupted')
 
 
@@ -40,6 +41,15 @@ def _text(content) -> str:
         content = "\n".join(x.get("text", "") for x in content
                             if isinstance(x, dict) and x.get("type") == "text")
     return content.strip() if isinstance(content, str) else ""
+
+
+def unpaste(text: str) -> tuple[str, list | None]:
+    """Claude Code wraps what was pasted in a tag. (the text without tags, its parts with the
+    pasted ones marked as quotes); no parts when nothing or everything was pasted."""
+    bits = _PASTE.split(text)                    # own words, paste, own words, ...
+    parts = [{"quote": n % 2 == 1, "text": b.strip()} for n, b in enumerate(bits) if b.strip()]
+    mixed = any(p["quote"] for p in parts) and not all(p["quote"] for p in parts)
+    return "\n\n".join(p["text"] for p in parts), parts if mixed else None
 
 
 class Feed:
@@ -59,7 +69,9 @@ class Feed:
             return
         self.mine = self.owed = True
         if not _ANSWER_LINE.match(text):
-            self._add({"id": uuid, "k": "me", "t": t, "text": text})
+            text, parts = unpaste(text)
+            if text:
+                self._add({"id": uuid, "k": "me", "t": t, "text": text, **({"parts": parts} if parts else {})})
 
     def _add(self, item: dict) -> None:
         self.items.append(item)
