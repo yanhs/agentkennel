@@ -1357,7 +1357,8 @@ def _menu_open(pg):
 def test_esc_is_first_and_account_links_are_in_one_menu(page):
     page.click(row("dddd0004") + " .proj")
     page.wait_for_selector("#topbar:visible")
-    assert _topbar_order(page) == ["tEsc", "tPasteImg", "tOpen", "tMenu"]
+    order = _topbar_order(page)                            # Esc first, the account menu last
+    assert order[0] == "tEsc" and order[-1] == "tMenu" and {"tPasteImg", "tOpen"} <= set(order)
     for bid in ("tTg", "tChpw", "tLogout"):                # hidden until the menu opens
         assert not page.is_visible("#" + bid), bid
     assert page.get_attribute("#tTg", "href") == "/telegram"
@@ -2238,7 +2239,8 @@ def test_account_menu_stays_after_a_terminal_is_closed(page):
     assert page.is_visible("#tMenu") and not page.is_visible("#tEsc")
     page.click(row("dddd0004") + " .proj")                 # and the terminal buttons come back
     page.wait_for_selector("#tEsc:visible")
-    assert _topbar_order(page) == ["tEsc", "tPasteImg", "tOpen", "tMenu"]
+    order = _topbar_order(page)                            # Esc first, the account menu last
+    assert order[0] == "tEsc" and order[-1] == "tMenu" and {"tPasteImg", "tOpen"} <= set(order)
 
 
 # ── "Copied" chip after a mouse selection is copied (owner, 2026-09-26) ─────

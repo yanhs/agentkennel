@@ -1,0 +1,8 @@
+/* The Chat button in the top bar (js/talk.js). */
+.chat-btn { display: inline-flex; align-items: center; gap: 5px; flex: none; text-decoration: none; }
+.chat-btn.on { border-color: var(--accent); color: var(--accent-fg); }
+/* a phone with a terminal open: its name needs the room */
+@media (max-width: 700px) { .topbar:not(.no-term) .chat-btn span { display: none; } }
+/* nothing open: the bar shows only what stays useful, and Chat is */
+.topbar.no-term > .chat-btn { display: inline-flex; margin-left: auto; }
+.topbar.no-term > .chat-btn ~ .acct { margin-left: 0; }

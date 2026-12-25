@@ -37,6 +37,7 @@ sys.path.insert(0, HERE)
 
 import library        # noqa: E402
 import library_cli    # noqa: E402
+import talk_log       # noqa: E402
 import tg_bots        # noqa: E402
 import tg_lead        # noqa: E402
 import tg_notices     # noqa: E402
@@ -124,6 +125,17 @@ def send(token: str, chat: str, text: str, api_base: str = "", markup: dict | No
     return (ans.get("result") or {}).get("message_id")
 
 
+def _is_manager(aid: str, lib_file: str | None = None) -> bool:
+    """Is this the terminal the person talks to on the Chat page (talk.json)?"""
+    try:
+        with open(os.path.join(talk_log.folder(lib_file), "talk.json")) as f:
+            chosen = library.find_or_alias(library.load(lib_file or library.LIB_FILE), json.load(f)["manager"])
+    except (OSError, ValueError, KeyError, TypeError, library.CorruptRegistry):
+        return False
+    me = who(aid, lib_file)
+    return bool(chosen and me) and chosen["id"] == me[1]
+
+
 def tell(aid: str, text: str, qid: str | None = None, sender=None, store=None,
          lib_file=None, registry=None, buttons: dict | None = None,
          lead_text: str = "", deliver=None, notify: bool = False) -> tuple[int, str]:
@@ -141,7 +153,11 @@ def tell(aid: str, text: str, qid: str | None = None, sender=None, store=None,
     if label is None:
         return 2, f"tg_tell: no terminal {aid} on the dashboard"
     token, owner, api_base = settings()
+    def keep() -> bool:                          # in words, for the panel's Chat page
+        return not qid and talk_log.add(who(aid, lib_file)[1], text, "notify" if notify else "tell", lib_file)
     if not token or not owner:
+        if _is_manager(aid, lib_file) and keep():
+            return 0, f"shown to the person in the panel's Chat as {label} (Telegram is not set up)"
         return 2, "tg_tell: TG_BRIDGE_TOKEN / TG_BRIDGE_OWNER are not set"
     note_token = tg_bots.extra("notify", token) if notify and not qid else ""
     # a terminal with a bot of its own (tg_pins) speaks through it, the text alone: that bot
@@ -153,6 +169,7 @@ def tell(aid: str, text: str, qid: str | None = None, sender=None, store=None,
         code, msg = tg_lead.pass_on(lead, label, lead_text or text, qid,
                                     setting("TG_NOTICES_FALLBACK_CMD"), deliver)
         return code, "tg_tell: " + msg
+    keep()
     sign = tg_sign.line(*who(aid, lib_file))
     # (cut shorter than Telegram takes: every part in the bridge's bot is signed)
     chunks = parts(text, PART - 300)

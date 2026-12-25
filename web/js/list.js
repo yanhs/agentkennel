@@ -258,10 +258,13 @@ function syncSel() {
   shellRow.classList.toggle('sel', sel === SHELL);
   tasksRow.classList.toggle('sel', sel === TASKS);
   serverRow.classList.toggle('sel', sel === SERVER);
+  document.getElementById('chatBtn').classList.toggle('on', sel === 'chat');
   if (sel === TASKS) {
     document.getElementById('tInfo').innerHTML = '<b>Task board</b>';
   } else if (sel === SERVER) {
     document.getElementById('tInfo').innerHTML = '<b>Server status</b>';
+  } else if (sel === 'chat') {
+    document.getElementById('tInfo').innerHTML = '<b>Chat</b>';
   } else if (sel === SHELL) syncTop(Object.assign({id: SHELL, name: 'Command line'}, shellState || {}));
   else if (sel) syncTop(byId(sel) || {id: sel, name: ''});
 }

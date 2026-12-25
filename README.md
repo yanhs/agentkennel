@@ -146,6 +146,8 @@ web runs in Anthropic's cloud.)
   terminals and every API; change the password with **⋯ → Password**.
 - **HTTPS with no domain.** A Let's Encrypt certificate for `<your-ip>.sslip.io`, or your own
   domain with `--https your-domain.com`.
+- **Chat in plain words.** Pick one agent as your manager and just talk to it: no terminal, no code,
+  questions come with answer buttons. Made for a phone, works without Telegram.
 - **Shared task board.** Live, with search, filters and the terminal behind each task;
   click a terminal's code to see only its tasks. Each agent puts its task on the board before
   editing, and is nudged to keep going until the task is closed, or to set a timer.

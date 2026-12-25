@@ -14,7 +14,9 @@ to a notifications bot, say); without one, or when it fails, the sender gets exi
 Claude Code records such a line as typed by hand ("turnOrigin": "human"), like the owner's own
 words. ROUTED_FILE lists every line typed this way, exactly as typed: is_routed() tells them apart
 (tg_follow), and so can anyone who looks up in a transcript what the owner said:
-`tg_lead.py is-routed "<text>"` exits 0 for a routed line, 1 for any other."""
+`tg_lead.py is-routed "<text>"` exits 0 for a routed line, 1 for any other. A script of yours that
+types into a terminal (a timer, say) lists its line first with `tg_lead.py note <terminal id>
+"<text>"`: then Chat does not show it as the person's own words."""
 from __future__ import annotations
 
 import fcntl
@@ -149,7 +151,15 @@ def pass_on(lead: str, label: str, text: str, qid: str | None = None, fallback_c
     return 1, f"not delivered: the lead terminal {lead} did not take it ({why}), and no fallback worked"
 
 
+def main(argv: list[str]) -> int:
+    if len(argv) == 2 and argv[0] == "is-routed":
+        return 0 if is_routed(argv[1]) else 1
+    if len(argv) == 3 and argv[0] == "note" and library.valid_id(argv[1]) and argv[2].strip():
+        note_routed(argv[1], "script", argv[2].strip(), None)
+        return 0
+    print('usage: tg_lead.py is-routed "<text>" | note <terminal id> "<text>"', file=sys.stderr)
+    return 2
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 3 or sys.argv[1] != "is-routed":
-        sys.exit('usage: tg_lead.py is-routed "<text>"')
-    sys.exit(0 if is_routed(sys.argv[2]) else 1)
+    sys.exit(main(sys.argv[1:]))

@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="/css/panel.css?v=746bc095db">
   <link rel="stylesheet" href="/css/update.css?v=59dfefef51">
   <link rel="stylesheet" href="/css/menu-quota.css?v=265986f77c">
+  <link rel="stylesheet" href="/css/chat.css?v=8fd5b942a2">
   <link rel="stylesheet" href="/css/key-refused.css?v=cd802779bf">
 </head>
 <body>
@@ -65,6 +66,7 @@
       <input type="file" id="tFileInput" multiple hidden>
       <a class="btn" id="tOpen" href="#" target="_blank">Open in tab</a>
       <button type="button" class="claude-btn claude-top" id="claudeTop" hidden aria-haspopup="dialog"></button>
+      <a class="btn chat-btn" id="chatBtn" href="/tasks/chat" aria-label="Chat" title="Chat: talk with one agent in plain words, no terminal (opens here; Ctrl/⌘-click for a new tab)"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11v7.5H7l-3 2.5V11H2.5z"/></svg><span>Chat</span></a>
       <div class="acct" id="tAcct">
         <button type="button" class="btn acct-btn" id="tMenu" aria-haspopup="menu" aria-expanded="false" aria-controls="tMenuList" title="Account: Telegram, password, log out">⋯</button>
         <div class="acct-menu" id="tMenuList" role="menu" aria-labelledby="tMenu" hidden>
@@ -143,10 +145,11 @@
        were one inline script). Top-level code in a file may use only names from that file
        and the ones above it. ?v= is the file's hash: run bin/stamp-assets after a change. -->
   <script src="/js/state.js?v=387f47bf5b"></script>
-  <script src="/js/list.js?v=319a797a98"></script>
+  <script src="/js/list.js?v=1e13421f55"></script>
   <script src="/js/reorder.js?v=6cf662fada"></script>
   <script src="/js/trash.js?v=d9a0d002e1"></script>
   <script src="/js/viewer.js?v=48362ee698"></script>
+  <script src="/js/talk.js?v=382a22874d"></script>
   <script src="/js/phone.js?v=138373a53e"></script>
   <script src="/js/menu.js?v=edecc29ba9"></script>
   <script src="/js/clipboard.js?v=ee86bd042c"></script>

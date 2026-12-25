@@ -4,6 +4,14 @@ All notable changes to AgentKennel (formerly AgentDeck). Newest first.
 
 ## Unreleased
 
+- **Chat: talk with one agent in plain words.** A new Chat button in the top bar. Pick the agent
+  you want to talk to; the page then shows only the conversation: your messages, its answers, its
+  news, and every agent's questions with answer buttons. No terminal and no code. Made for a phone;
+  it works without Telegram, and with it: what you answer in one place is answered in the other.
+  A new agent can be told how to be your manager with one button.
+- `tg_lead.py note <terminal id> "<text>"`: a script that types into a terminal lists its line, and
+  Chat does not show it as your words. `talk_log.py --from <terminal id> "<text>"` shows a message in Chat.
+
 - **Guests: a switched-off sandbox says so.** Its address answered with an empty 502. Now a person reads "This sandbox
   is switched off" (or, at a published site, "This site is not running"), and the page checks again by itself; it
   doesn't say whose it is. With Caddy only; an address made earlier gets the page when its sandbox is next recreated.

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
+<meta name="color-scheme" content="light dark" />
+<base href="/tasks/" />
+<title>Chat · AgentKennel</title>
+<link rel="icon" href="/favicon.svg?v=kennel2" type="image/svg+xml" />
+<script>
+/* the dashboard's theme (localStorage, same origin), before the first paint and live */
+(function () {
+  function pick() {
+    var t = 'dark';
+    try { t = localStorage.getItem('agentkennel-theme') || localStorage.getItem('agentdeck-theme') || 'dark'; } catch (_) {}
+    document.documentElement.dataset.theme = t === 'light' ? 'light' : 'dark';
+  }
+  pick();
+  window.addEventListener('storage', pick);
+})();
+</script>
+<link rel="stylesheet" href="talk.css" />
+</head>
+<body>
+<header class="top" id="top">
+  <a class="back" id="back" href="/" aria-label="Back to the dashboard" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></a>
+  <div class="who"><b id="name">Chat</b><button type="button" id="state" disabled></button></div>
+  <button type="button" class="ghost" id="change" hidden>Change</button>
+</header>
+<main id="feed" class="feed" aria-live="polite" aria-label="Conversation"></main>
+<section id="pick" class="pick" hidden></section>
+<button type="button" class="down" id="down" hidden>New messages</button>
+<form class="write" id="write" hidden autocomplete="off">
+  <p class="fail" id="fail" role="alert" hidden></p>
+  <div class="row">
+    <textarea id="text" rows="1" maxlength="4000" placeholder="Write in your own words" aria-label="Message"></textarea>
+    <button type="submit" id="send" aria-label="Send"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3M4 7l4-4 4 4"/></svg></button>
+  </div>
+</form>
+<script src="talk-text.js"></script>
+<script src="talk.js"></script>
+</body>
+</html>
